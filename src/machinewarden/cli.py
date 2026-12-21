@@ -1,4 +1,4 @@
-"""Command line: machinewarden demo | connect-claude | serve | console | sim | check | audit."""
+"""Command line: machinewarden demo | connect-claude | discover | serve | console | sim | check | audit."""
 
 from __future__ import annotations
 
@@ -173,6 +173,59 @@ def cmd_connect_claude(args: argparse.Namespace) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------- discover
+def _parse_target(target: str) -> tuple[str, str, int]:
+    from urllib.parse import urlparse
+
+    t = target.strip()
+    if t.startswith("opc.tcp://"):
+        return "opcua", t, 0
+    if t.startswith("modbus://"):
+        u = urlparse(t)
+        if not u.hostname:
+            raise UserError(f"Can't read a host from {target}. Use modbus://192.168.1.30 or modbus://192.168.1.30:502")
+        return "modbus", u.hostname, u.port or 502
+    raise UserError(
+        f"Don't know how to reach {target!r}.\n"
+        "Use an OPC UA address like opc.tcp://192.168.1.20:4840, or a Modbus device like modbus://192.168.1.30:502"
+    )
+
+
+def cmd_discover(args: argparse.Namespace) -> int:
+    from .discover import discover_modbus, discover_opcua, draft_policy, summary_table
+
+    kind, where, port = _parse_target(args.target)
+    out = Path(args.out)
+    if out.exists() and not args.force:
+        raise UserError(f"{out} already exists, so I haven't overwritten it. Use --out another.yaml, or --force to replace it.")
+    if kind == "opcua":
+        _say(f"Browsing {where} (read-only; nothing is written to the PLC)...")
+        d = asyncio.run(discover_opcua(where, max_nodes=args.max_nodes))
+    else:
+        _say(f"Scanning {where}:{port}, addresses {args.start} to {args.start + args.count - 1} "
+             "(read-only; nothing is written to the device)...")
+        d = asyncio.run(discover_modbus(where, port, args.unit_id, args.start, args.count))
+    if not d.found:
+        _say("\nFound no readable values." + (
+            " The server may keep its values in a namespace this scan skips, or need a login."
+            if kind == "opcua" else
+            f" Try another range with --start and --count, or check the unit id (now {args.unit_id})."))
+        return 1
+    print(summary_table(d))
+    out.write_text(draft_policy(d, args.source_name, args.unit_id))
+    extra = " (stopped at --max-nodes; raise it to see more)" if d.truncated else ""
+    _say(f"\nFound {len(d.found)} readable value{'s' if len(d.found) != 1 else ''}{extra}.")
+    _say(f"Wrote a draft policy to {out}. Every tag in it is read-only.")
+    _say("Next:\n"
+         f"  1. Open {out} and delete everything the AI shouldn't see.\n"
+         "  2. Give the rest clear descriptions, units and alarms.\n"
+         f"  3. machinewarden check --policy {out}")
+    if kind == "modbus":
+        _say("  Modbus devices don't name their registers, so compare the raw values with your HMI to work out "
+             "what each one is.")
+    return 0
+
+
 # --------------------------------------------------------------------------- check
 def cmd_check(args: argparse.Namespace) -> int:
     path, policy = _policy(args)
@@ -263,6 +316,17 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--first-jam", type=float, default=45, help="seconds until the first jam")
     s.add_argument("--period", type=float, default=180.0, help="seconds between jams after that")
     s.set_defaults(func=cmd_sim)
+
+    s = sub.add_parser("discover", help="list what a PLC offers and write a draft policy")
+    s.add_argument("target", help="opc.tcp://host:4840 or modbus://host:502")
+    s.add_argument("--out", default="discovered-policy.yaml", help="where to write the draft policy")
+    s.add_argument("--force", action="store_true", help="overwrite --out if it exists")
+    s.add_argument("--source-name", default="plc1", help="name for this device in the policy")
+    s.add_argument("--max-nodes", type=int, default=2000, help="OPC UA: stop after this many values")
+    s.add_argument("--unit-id", type=int, default=1, help="Modbus unit id")
+    s.add_argument("--start", type=int, default=0, help="Modbus: first address to scan")
+    s.add_argument("--count", type=int, default=100, help="Modbus: how many addresses to scan")
+    s.set_defaults(func=cmd_discover)
 
     s = sub.add_parser("check", help="check a policy file for mistakes")
     s.add_argument("--policy", help=policy_help)

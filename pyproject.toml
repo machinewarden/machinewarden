@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "machinewarden"
-version = "0.1.2"
+version = "0.1.3"
 description = "Let AI agents read your machines safely: a policy-enforced, audited MCP gateway for OPC UA and Modbus."
 readme = "README.md"
 license = "Apache-2.0"

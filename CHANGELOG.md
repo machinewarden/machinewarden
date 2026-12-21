@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3 (21 December 2026)
+
+- `machinewarden discover` finds what a PLC offers and writes a draft policy.
+  - OPC UA: browses the server and lists every readable value with its node ID, type, current value
+    and units, and flags values the PLC itself allows writes to.
+  - Modbus TCP: scans a range of addresses and shows which respond, with their raw values.
+  - The draft is always read-only. Discovery never writes to the device.
+- The simulator now publishes engineering units, as many real PLCs do.
+
 ## 0.1.2 (21 December 2026)
 
 Smoother first ten minutes.

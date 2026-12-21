@@ -122,7 +122,25 @@ everything the AI did, in plain English.
 
 ## Connect your own machines
 
-Everything Machinewarden can see is set in one policy file. Copy `examples/policy.yaml`, then edit it.
+Everything Machinewarden can see is set in one policy file. The quickest way to start one is to let
+Machinewarden look at your PLC for you.
+
+### Let Machinewarden find what's there
+
+```bash
+machinewarden discover opc.tcp://192.168.1.20:4840      # an OPC UA server
+machinewarden discover modbus://192.168.1.30:502        # a Modbus TCP device
+```
+
+For OPC UA, this lists every readable value the PLC offers, with its node ID, type, current value
+and units. For Modbus, it scans a range of addresses (0 to 99 by default; change it with `--start`
+and `--count`) and shows the raw values, so you can match them against your HMI.
+
+Either way, it writes `discovered-policy.yaml`, a draft with every value in it. Discovery only reads,
+and every tag in the draft is read-only, even ones the PLC would let other software write to.
+**Delete what the AI shouldn't see, give the rest clear names, then run `machinewarden check`.**
+
+Or write the policy yourself, as below.
 
 ### 1. Say where your machines are
 
@@ -234,8 +252,8 @@ Machinewarden will never offer tools to start or stop machines, change modes or 
 
 Version 0.1 is a working foundation. Before it runs on a real site, these are the gaps to know about:
 
-- **OPC UA security:** it connects without encryption or login. Many real OPC UA servers require
-  a username and password or certificates. This is coming next.
+- **OPC UA security:** it connects without encryption or login, and so does `discover`. Many real
+  OPC UA servers require a username and password or certificates. This is coming next.
 - **Modbus:** it reads single 16-bit registers. 32-bit values across two registers are coming next.
 - **No login** on the HTTP connection or the console yet.
 - **Approvals:** proposed changes are recorded, but there's no approval workflow yet (planned:

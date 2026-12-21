@@ -100,6 +100,10 @@ OPC_NODES = {
 }
 
 
+OPC_UNITS = {"Conveyor.Speed": "m/min", "Conveyor.SpeedSetpoint": "m/min", "Motor.Temp": "degC",
+             "Motor.Current": "A"}
+
+
 async def _opcua_server(line: Line, port: int) -> tuple[Server, dict]:
     server = Server()
     await server.init()
@@ -112,6 +116,11 @@ async def _opcua_server(line: Line, port: int) -> tuple[Server, dict]:
     vals = line.values()
     for name, (key, vtype) in OPC_NODES.items():
         nodes[name] = await line1.add_variable(ua.NodeId(name, idx), name, ua.Variant(vals[key], vtype))
+        if name in OPC_UNITS:  # engineering units, as many real PLCs publish them
+            eu = ua.EUInformation(NamespaceUri="http://www.opcfoundation.org/UA/units/un/cefact",
+                                  UnitId=-1, DisplayName=ua.LocalizedText(OPC_UNITS[name]),
+                                  Description=ua.LocalizedText(OPC_UNITS[name]))
+            await nodes[name].add_property(idx, "EngineeringUnits", eu)
     return server, nodes
 
 
