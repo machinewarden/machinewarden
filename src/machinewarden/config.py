@@ -179,5 +179,6 @@ def load_policy(path: str | Path) -> Policy:
     # gateway behaves the same whichever directory it is started from.
     storage = Path(policy.storage.path).expanduser()
     if not storage.is_absolute():
-        policy.storage.path = str((Path(path).resolve().parent / storage).resolve())
+        storage = Path(path).resolve().parent / storage
+    policy.storage.path = str(storage.resolve())
     return policy

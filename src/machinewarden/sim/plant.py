@@ -100,6 +100,13 @@ OPC_NODES = {
 }
 
 
+async def add_variable_with_id(parent, nodeid, name: str, variant):
+    """Create a variable with a chosen node id on asyncua 2.x and 3.x (3.0 split this into its own method)."""
+    if hasattr(parent, "add_variable_with_id"):
+        return await parent.add_variable_with_id(nodeid, ua.QualifiedName(name, nodeid.NamespaceIndex), variant)
+    return await parent.add_variable(nodeid, name, variant)
+
+
 OPC_UNITS = {"Conveyor.Speed": "m/min", "Conveyor.SpeedSetpoint": "m/min", "Motor.Temp": "degC",
              "Motor.Current": "A"}
 
@@ -115,7 +122,7 @@ async def _opcua_server(line: Line, port: int) -> tuple[Server, dict]:
     nodes = {}
     vals = line.values()
     for name, (key, vtype) in OPC_NODES.items():
-        nodes[name] = await line1.add_variable(ua.NodeId(name, idx), name, ua.Variant(vals[key], vtype))
+        nodes[name] = await add_variable_with_id(line1, ua.NodeId(name, idx), name, ua.Variant(vals[key], vtype))
         if name in OPC_UNITS:  # engineering units, as many real PLCs publish them
             eu = ua.EUInformation(NamespaceUri="http://www.opcfoundation.org/UA/units/un/cefact",
                                   UnitId=-1, DisplayName=ua.LocalizedText(OPC_UNITS[name]),
@@ -201,7 +208,7 @@ async def run_plant(opcua_port: int = 4840, modbus_port: int = 5020, period: flo
                 line.step(tick)
                 vals = line.values()
                 for name, (key, vtype) in OPC_NODES.items():
-                    await nodes[name].write_value(ua.Variant(vals[key], vtype))
+                    await nodes[name].write_value(vals[key], vtype)
                 if line.phase() != last_phase:
                     last_phase = line.phase()
                     log.info("line phase: %s (fault=%s)", last_phase, FAULTS.get(vals["fault"], vals["fault"]))

@@ -1,0 +1,86 @@
+# Built-in demo policy for the simulated line (machinewarden demo).
+# Anything not listed here is invisible to the AI agent.
+
+sources:
+  line1_plc:
+    type: opcua
+    endpoint: opc.tcp://localhost:4840/
+  line1_modbus:            # the same line, read over Modbus TCP
+    type: modbus
+    host: localhost
+    port: 5020
+    unit_id: 1
+
+tags:
+  - id: line1.conveyor.speed
+    source: line1_plc
+    node: ns=2;s=Conveyor.Speed
+    asset: line1
+    unit: m/min
+    description: Conveyor speed
+
+  - id: line1.conveyor.setpoint
+    source: line1_plc
+    node: ns=2;s=Conveyor.SpeedSetpoint
+    asset: line1
+    unit: m/min
+    description: Conveyor speed setpoint
+    access: write           # a change can be PROPOSED; it is never written by v0.1
+    bounds: { min: 5, max: 40, max_step: 5 }
+
+  - id: line1.motor.temp
+    source: line1_plc
+    node: ns=2;s=Motor.Temp
+    asset: line1
+    unit: degC
+    description: Motor temperature
+    alarm: { high: 80, message: "Drive motor temperature high" }
+
+  - id: line1.running
+    source: line1_plc
+    node: ns=2;s=Line.Running
+    asset: line1
+    description: Line state
+    alarm: { equals: false, message: "Line 1 stopped" }
+    states: { 0: Stopped, 1: Running }
+
+  - id: line1.fault_code
+    source: line1_plc
+    node: ns=2;s=Line.FaultCode
+    asset: line1
+    description: Fault
+    alarm: { not_equals: 0, message: "Line 1 fault active" }
+    states: { 0: No fault, 3: Conveyor jam, 7: Motor over-temperature }
+
+  - id: line1.parts_count
+    source: line1_plc
+    node: ns=2;s=Line.PartsCount
+    asset: line1
+    unit: parts
+    description: Parts produced
+
+  - id: line1.motor.current
+    source: line1_modbus
+    register: 3
+    register_type: holding
+    scale: 0.1
+    asset: line1
+    unit: A
+    description: Motor current (over Modbus)
+    alarm: { high: 10, message: "Drive motor current high - possible jam" }
+
+limits:
+  reads_per_minute: 60
+  write_cooldown_seconds: 300
+  max_tags_per_read: 50
+
+history:
+  enabled: true
+  poll_seconds: 2
+  retention_days: 7
+
+approvals:
+  channel: none            # Slack/Teams approvals arrive in v0.2
+
+storage:
+  path: ~/.machinewarden/demo   # records for the built-in demo

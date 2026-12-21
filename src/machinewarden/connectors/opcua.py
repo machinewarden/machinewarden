@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from asyncua import Client
+from asyncua import Client, ua
 
 from ..config import OpcUaSource, Tag
 from .base import Connector
@@ -37,7 +37,7 @@ class OpcUaConnector(Connector):
     async def read(self, tags: list[Tag]) -> dict[str, Any]:
         try:
             client = await self._ensure()
-            nodes = [client.get_node(t.node) for t in tags]
+            nodes = [client.get_node(ua.NodeId.from_string(t.node)) for t in tags]
             values = await client.read_values(nodes)
             return {t.id: v for t, v in zip(tags, values)}
         except Exception as exc:  # connection dropped, node missing, timeout

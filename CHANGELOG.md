@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.4 (21 December 2026)
+
+- Works straight after `pip install machinewarden`: `demo` and `connect-claude` use a built-in demo
+  policy when there's no `policy.yaml` in the folder.
+- `machinewarden init` writes a starter `policy.yaml` for the simulated line.
+- The README's demo image now shows on PyPI.
+- Works with asyncua 3.0 (the OPC UA library), which a fresh install now picks up. 0.1.3 installed
+  fresh could start the demo without the simulated line ever answering.
+- If the simulated line fails to start, `demo` now says so instead of waiting silently.
+- `demo --opcua-port/--modbus-port` now also points the built-in policy at those ports.
+- Upper bounds on dependencies, so a future major release can't break an install the same way.
+
 ## 0.1.3 (21 December 2026)
 
 - `machinewarden discover` finds what a PLC offers and writes a draft policy.

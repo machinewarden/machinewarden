@@ -6,11 +6,17 @@ jobs:
     strategy:
       matrix:
         python: ["3.11", "3.12", "3.13"]
+        asyncua: ["latest"]
+        include:
+          - python: "3.12"
+            asyncua: "asyncua<3"   # the older OPC UA library many people still have
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[dev]"
+      - if: matrix.asyncua != 'latest'
+        run: pip install "${{ matrix.asyncua }}"
       - run: machinewarden check --policy examples/policy.yaml
       - run: pytest -q

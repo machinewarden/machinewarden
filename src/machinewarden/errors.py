@@ -27,8 +27,15 @@ class PolicyError(UserError):
 
 
 # --------------------------------------------------------------------------- finding the policy
-def find_policy(given: str | None, cwd: Path | None = None) -> Path:
-    """The --policy argument, or a policy file in the current folder."""
+def demo_policy_path() -> Path:
+    """The demo policy shipped inside the package (points at the built-in simulator)."""
+    from importlib import resources
+
+    return Path(str(resources.files("machinewarden").joinpath("templates/demo_policy.yaml")))
+
+
+def find_policy(given: str | None, cwd: Path | None = None, allow_demo: bool = False) -> Path:
+    """The --policy argument, a policy file in the current folder, or (where allowed) the built-in demo."""
     if given:
         path = Path(given).expanduser()
         if not path.exists():
@@ -43,10 +50,13 @@ def find_policy(given: str | None, cwd: Path | None = None) -> Path:
     for name in POLICY_NAMES:
         if (base / name).is_file():
             return base / name
+    if allow_demo:
+        return demo_policy_path()
     raise PolicyError(
         "No policy file found in this folder.\n"
-        "Pass one with --policy, or run the command from a folder that contains policy.yaml.\n"
-        "To try Machinewarden with the simulator, run it from the project folder (it uses examples/policy.yaml)."
+        "  To start one for the built-in simulator:  machinewarden init\n"
+        "  To start one from your own PLC:           machinewarden discover opc.tcp://<plc-address>:4840\n"
+        "  Or point at an existing file with --policy."
     )
 
 

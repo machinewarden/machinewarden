@@ -1,4 +1,4 @@
-"""Command line: machinewarden demo | connect-claude | discover | serve | console | sim | check | audit."""
+"""Command line: machinewarden demo | connect-claude | init | discover | serve | console | sim | check | audit."""
 
 from __future__ import annotations
 
@@ -29,8 +29,13 @@ def _say(msg: str = "") -> None:
     print(msg, file=sys.stderr, flush=True)
 
 
-def _policy(args: argparse.Namespace) -> tuple[Path, Policy]:
-    path = find_policy(getattr(args, "policy", None))
+def _policy(args: argparse.Namespace, allow_demo: bool = True) -> tuple[Path, Policy]:
+    from .errors import demo_policy_path
+
+    path = find_policy(getattr(args, "policy", None), allow_demo=allow_demo)
+    if path == demo_policy_path():
+        _say("No policy.yaml here, so using the built-in demo policy (simulated line 1).\n"
+             "For your own machines, run machinewarden init or machinewarden discover.")
     return path, load_policy(path)
 
 
@@ -112,7 +117,16 @@ async def _demo(policy: Policy, args: argparse.Namespace) -> None:
     ready = asyncio.Event()
     plant = asyncio.create_task(run_plant(args.opcua_port, args.modbus_port, args.period, ready=ready,
                                           first_jam=args.first_jam))
-    await asyncio.wait_for(ready.wait(), 60)
+    waiter = asyncio.create_task(ready.wait())
+    done, _ = await asyncio.wait({plant, waiter}, timeout=60, return_when=asyncio.FIRST_COMPLETED)
+    if plant in done:  # the simulator crashed while starting: say so instead of waiting forever
+        waiter.cancel()
+        exc = plant.exception()
+        raise UserError(f"The simulated line couldn't start: {exc}\n"
+                        "Please report this at https://github.com/machinewarden/machinewarden/issues") from exc
+    if not done:
+        raise UserError("The simulated line didn't start within 60 seconds. Try again, or run machinewarden sim "
+                        "on its own to see what's happening.")
     # Record history so the console has live values straight away, even before an AI app connects.
     recorder = Gateway(policy, client_name="demo")
     await recorder.start(poll=True)
@@ -133,8 +147,21 @@ async def _demo(policy: Policy, args: argparse.Namespace) -> None:
         plant.cancel()
 
 
+def _point_at_demo_ports(policy, opcua_port: int, modbus_port: int) -> None:
+    """The demo starts the simulator on the ports given; make sources that point at the simulator use them."""
+    from urllib.parse import urlsplit, urlunsplit
+    for src in policy.sources.values() if isinstance(policy.sources, dict) else policy.sources:
+        if src.type == "opcua":
+            u = urlsplit(src.endpoint)
+            if u.hostname in ("localhost", "127.0.0.1") and u.port in (4840, opcua_port):
+                src.endpoint = urlunsplit(u._replace(netloc=f"{u.hostname}:{opcua_port}"))
+        elif src.type == "modbus" and src.host in ("localhost", "127.0.0.1") and src.port in (5020, modbus_port):
+            src.port = modbus_port
+
+
 def cmd_demo(args: argparse.Namespace) -> int:
     path, policy = _policy(args)
+    _point_at_demo_ports(policy, args.opcua_port, args.modbus_port)
     check_port(args.opcua_port, "0.0.0.0", "the demo", SIM_HINT + " Stop it first: the demo starts its own.")
     check_port(args.modbus_port, "0.0.0.0", "the demo", SIM_HINT + " Stop it first: the demo starts its own.")
     check_port(args.port, "127.0.0.1", "the demo console", "Is the console already open in another window?")
@@ -170,6 +197,26 @@ def cmd_connect_claude(args: argparse.Namespace) -> int:
             _say(f"  Backup:  {backup}")
     _say("\nNext: quit Claude Desktop completely (Cmd+Q on a Mac, or right-click the tray icon > Quit on Windows),\n"
          "open it again, and ask in a new chat: \"Is line 1 running? Any alarms?\"")
+    return 0
+
+
+# --------------------------------------------------------------------------- init
+def cmd_init(args: argparse.Namespace) -> int:
+    from .errors import demo_policy_path
+
+    out = Path(args.out)
+    if out.exists() and not args.force:
+        raise UserError(f"{out} already exists, so I haven't changed it. Use --out another.yaml, or --force to replace it.")
+    text = demo_policy_path().read_text()
+    text = text.replace("# Built-in demo policy for the simulated line (machinewarden demo).",
+                        "# Machinewarden policy. This starter points at the built-in simulator (machinewarden sim).", 1)
+    text = text.replace("  path: ~/.machinewarden/demo   # records for the built-in demo", "  path: ./data")
+    out.write_text(text)
+    _say(f"Wrote {out}. It's set up for the built-in simulated line, so you can try it straight away:\n"
+         "  machinewarden connect-claude\n"
+         "  machinewarden demo\n"
+         "When you're ready for a real PLC, edit the sources and tags, or start from what the PLC offers:\n"
+         "  machinewarden discover opc.tcp://<plc-address>:4840")
     return 0
 
 
@@ -228,7 +275,7 @@ def cmd_discover(args: argparse.Namespace) -> int:
 
 # --------------------------------------------------------------------------- check
 def cmd_check(args: argparse.Namespace) -> int:
-    path, policy = _policy(args)
+    path, policy = _policy(args, allow_demo=False)
     writable = [t.id for t in policy.tags if t.access == "write"]
     print(f"{path.name} is OK: {len(policy.sources)} source(s), {len(policy.tags)} tag(s)")
     print(f"  read-only tags: {len(policy.tags) - len(writable)}")
@@ -277,7 +324,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--version", action="version", version=f"machinewarden {__version__}")
     p.add_argument("-v", "--verbose", action="store_true", help="show detailed logs")
     sub = p.add_subparsers(dest="cmd", required=True, metavar="command")
-    policy_help = "policy file (default: policy.yaml in this folder, or examples/policy.yaml)"
+    policy_help = "policy file (default: policy.yaml in this folder, or the built-in demo)"
 
     s = sub.add_parser("demo", help="start the simulated line and the console together (best way to start)")
     s.add_argument("--policy", help=policy_help)
@@ -316,6 +363,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--first-jam", type=float, default=45, help="seconds until the first jam")
     s.add_argument("--period", type=float, default=180.0, help="seconds between jams after that")
     s.set_defaults(func=cmd_sim)
+
+    s = sub.add_parser("init", help="write a starter policy.yaml in this folder")
+    s.add_argument("--out", default="policy.yaml")
+    s.add_argument("--force", action="store_true", help="replace the file if it exists")
+    s.set_defaults(func=cmd_init)
 
     s = sub.add_parser("discover", help="list what a PLC offers and write a draft policy")
     s.add_argument("target", help="opc.tcp://host:4840 or modbus://host:502")

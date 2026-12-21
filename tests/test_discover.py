@@ -8,6 +8,7 @@ from machinewarden.config import Policy
 from machinewarden.discover import discover_modbus, discover_opcua, draft_policy, humanize, tag_id
 from machinewarden.errors import UserError
 from machinewarden.sim import Line, run_plant
+from machinewarden.sim.plant import add_variable_with_id
 
 from .conftest import free_port
 
@@ -53,9 +54,9 @@ async def test_writable_nodes_are_flagged_but_stay_read_only():
     server.set_endpoint(f"opc.tcp://127.0.0.1:{port}/")
     idx = await server.register_namespace("urn:test")
     obj = await server.nodes.objects.add_object(idx, "Oven")
-    sp = await obj.add_variable(ua.NodeId("Setpoint", idx), "Setpoint", 180.0)
+    sp = await add_variable_with_id(obj, ua.NodeId("Setpoint", idx), "Setpoint", ua.Variant(180.0, ua.VariantType.Double))
     await sp.set_writable()
-    await obj.add_variable(ua.NodeId("Temp", idx), "Temp", 175.0)
+    await add_variable_with_id(obj, ua.NodeId("Temp", idx), "Temp", ua.Variant(175.0, ua.VariantType.Double))
     async with server:
         d = await discover_opcua(f"opc.tcp://127.0.0.1:{port}/")
     flags = {f.path[-1]: f.writable_on_plc for f in d.found}

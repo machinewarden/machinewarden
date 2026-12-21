@@ -145,3 +145,44 @@ def test_audit_cli_plain_english(tmp_path, capsys):
     assert main(["audit", "--policy", str(p)]) == 0
     out = capsys.readouterr().out
     assert "BLOCKED" in out and "Proposed conveyor speed setpoint 45 m/min" in out and "{" not in out
+
+
+# ---------------------------------------------------------------- pip-installed experience
+def test_builtin_demo_policy_matches_example():
+    from machinewarden.errors import demo_policy_path
+
+    builtin = demo_policy_path().read_text().splitlines()[1:]
+    example = EXAMPLE.read_text().splitlines()[1:]
+    differ = [(a, b) for a, b in zip(builtin, example) if a != b]
+    assert len(builtin) == len(example) and len(differ) == 1 and "path:" in differ[0][0]
+    assert load_policy(demo_policy_path()).storage.path.endswith(".machinewarden/demo")
+
+
+def test_demo_falls_back_to_builtin_but_check_does_not(tmp_path, capsys, monkeypatch):
+    from machinewarden.errors import demo_policy_path
+
+    assert find_policy(None, tmp_path, allow_demo=True) == demo_policy_path()
+    with pytest.raises(PolicyError, match="machinewarden init"):
+        find_policy(None, tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["check"]) == 2
+
+
+def test_init_writes_a_working_policy(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init"]) == 0
+    policy = load_policy(tmp_path / "policy.yaml")
+    assert policy.storage.path == str((tmp_path / "data").resolve())
+    assert main(["init"]) == 2 and "haven't changed it" in capsys.readouterr().err
+    assert main(["check"]) == 0
+
+
+def test_demo_custom_ports_follow_into_the_policy():
+    from machinewarden.cli import _point_at_demo_ports
+    from machinewarden.config import load_policy
+    from machinewarden.errors import demo_policy_path
+    policy = load_policy(demo_policy_path())
+    _point_at_demo_ports(policy, 4871, 5071)
+    kinds = {s.type: s for s in policy.sources.values()}
+    assert kinds["opcua"].endpoint == "opc.tcp://localhost:4871/"
+    assert kinds["modbus"].port == 5071

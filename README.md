@@ -6,7 +6,7 @@ Machinewarden lets AI assistants such as Claude and ChatGPT read live data from 
 sensors, so you can ask questions about your production line in plain English. You decide exactly
 what the AI can see, it can never change anything on a machine, and every request it makes is recorded.
 
-![The Machinewarden console while an AI assistant checks line 1: a speed change is held for a person to approve, an unsafe one is blocked, and the screen turns red when a motor-current warning comes just before the conveyor jams](docs/console-demo.gif)
+![The Machinewarden console while an AI assistant checks line 1: a speed change is held for a person to approve, an unsafe one is blocked, and the screen turns red when a motor-current warning comes just before the conveyor jams](https://machinewarden.dev/console-demo.gif)
 
 *The Machinewarden console during a session with a simulated production line.*
 
@@ -63,12 +63,13 @@ app that supports MCP will also work.
 ### 1. Install
 
 ```bash
-git clone https://github.com/machinewarden/machinewarden.git
-cd machinewarden
-python3 -m venv .venv
-source .venv/bin/activate        # on Windows: .venv\Scripts\activate
-pip install -e .
+python3 -m venv machinewarden-env
+source machinewarden-env/bin/activate     # on Windows: machinewarden-env\Scripts\activate
+pip install machinewarden
 ```
+
+Or, to work with the source code: `git clone https://github.com/machinewarden/machinewarden.git`,
+then `pip install -e .` inside the folder.
 
 ### 2. Connect Claude Desktop
 
@@ -122,8 +123,8 @@ everything the AI did, in plain English.
 
 ## Connect your own machines
 
-Everything Machinewarden can see is set in one policy file. The quickest way to start one is to let
-Machinewarden look at your PLC for you.
+Everything Machinewarden can see is set in one policy file. Run `machinewarden init` to get a
+starter `policy.yaml` in the current folder, or let Machinewarden look at your PLC and draft one for you.
 
 ### Let Machinewarden find what's there
 
@@ -201,8 +202,8 @@ Typos, missing limits on proposable values, duplicate names and readings that po
 source are all caught here, before anything connects, with a plain explanation such as
 *"Tag line1.motor.temp: unknown setting 'units'. Did you mean 'unit'?"*
 
-Every command looks for `policy.yaml` in the current folder (or `examples/policy.yaml`) if you
-don't pass `--policy`.
+Every command looks for `policy.yaml` in the current folder if you don't pass `--policy`. Where
+there isn't one, it uses the built-in demo policy for the simulated line.
 
 ### 4. Run it
 
