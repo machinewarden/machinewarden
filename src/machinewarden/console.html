@@ -149,7 +149,8 @@ function render(s) {
 
   const band = document.getElementById("alarms");
   band.className = "alarmband" + (s.alarms.length ? " on" : "");
-  band.innerHTML = s.alarms.length ? s.alarms.map(a => `<span>${esc(a.message)}</span>`).join("") : "No active alarms";
+  band.innerHTML = s.alarms.length ? s.alarms.map(a => `<span>${esc(a.message)}</span>`).join("")
+    : (s.unchecked.length ? `No current reading for ${s.unchecked.length} alarm${s.unchecked.length === 1 ? "" : "s"}: ${s.unchecked.slice(0, 5).map(esc).join(", ")}${s.unchecked.length > 5 ? " and more" : ""}` : "No active alarms");
 
   document.getElementById("tags").innerHTML = s.tags.map(t => `
     <div class="tag${t.alarm ? " alarm" : ""}">

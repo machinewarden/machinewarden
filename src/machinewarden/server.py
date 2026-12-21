@@ -18,6 +18,8 @@ mention Machinewarden. Names like "line 1" refer to assets you can list with lis
 - You cannot change anything on a machine. propose_write only validates and records a
   suggestion for a person to approve; it never writes. Say so plainly to the user.
 - When explaining a stoppage, use get_event_context and cite timestamps and values.
+- A reading with an "error", or a tag in "not_checked", is unknown, not normal. Never say a line is
+  fine or has no alarms when some of its tags could not be read: say which ones.
 - If a tool returns outcome "deny", tell the user the reason; do not try to work around it.
 """
 
@@ -54,14 +56,15 @@ def build_server(gateway: Gateway) -> MCPServer:
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_active_alarms() -> dict:
-        """Check for active alarms and faults on the user's production lines and machines."""
+        """Check for active alarms and faults on the user's production lines and machines.
+        Tags in not_checked could not be read, so their alarm state is unknown."""
         return await gateway.get_active_alarms()
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_event_context(at: str | None = None, minutes_before: float = 10, minutes_after: float = 5,
                                 asset: str | None = None) -> dict:
         """Investigate downtime: why a line or machine stopped, jammed, tripped or alarmed. Returns history
-        for every reading on the asset plus when each alarm started and cleared.
+        for the readings on the asset plus when each alarm started and cleared.
         `at` accepts ISO 8601 or relative values like -15m; defaults to now."""
         return await gateway.get_event_context(at, minutes_before, minutes_after, asset)
 

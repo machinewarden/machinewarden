@@ -57,7 +57,7 @@ def test_valid_write_is_only_ever_pending(policy):
 def test_write_cooldown(policy):
     clock = FakeClock()
     e = PolicyEngine(policy, clock=clock)
-    e.record_write("line1.setpoint")
+    e.record_proposal("line1.setpoint")
     assert "cooldown" in e.check_write("line1.setpoint", 26, 24).reason
     clock.t += 301
     assert e.check_write("line1.setpoint", 26, 24).outcome == "pending"

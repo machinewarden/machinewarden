@@ -16,6 +16,7 @@ from typing import Any
 
 from .config import Policy, Tag
 from .gateway import alarm_state
+from .history import thin
 
 TREND_MINUTES = 10
 TREND_POINTS = 120
@@ -138,9 +139,7 @@ def build_state(policy: Policy, now: datetime | None = None) -> dict[str, Any]:
                 rows = hist.execute(
                     "SELECT ts, value FROM samples WHERE tag = ? AND ts >= ? ORDER BY ts", (tag.id, since)
                 ).fetchall()
-            if len(rows) > TREND_POINTS:
-                step = len(rows) / TREND_POINTS
-                rows = [rows[int(i * step)] for i in range(TREND_POINTS - 1)] + [rows[-1]]
+            rows = thin(rows, TREND_POINTS)
             latest = rows[-1] if rows else None
             value = latest[1] if latest else None
             if latest and (last_ts is None or latest[0] > last_ts):
@@ -182,6 +181,9 @@ def build_state(policy: Policy, now: datetime | None = None) -> dict[str, Any]:
     if last_ts:
         age = (now - datetime.fromisoformat(last_ts)).total_seconds()
     receiving = age is not None and age < max(10.0, policy.history.poll_seconds * 4)
+    # Without a current reading an alarm is unknown, not clear.
+    unchecked = [t["label"] for t, tag in zip(tags_out, policy.tags)
+                 if tag.alarm and (t["value"] is None or not receiving)]
     return {
         "now": now.isoformat(timespec="seconds"),
         "receiving": receiving,
@@ -189,6 +191,7 @@ def build_state(policy: Policy, now: datetime | None = None) -> dict[str, Any]:
         "assets": sorted({t["asset"] for t in tags_out}),
         "tags": tags_out,
         "alarms": [{"label": t["label"], "message": t["alarm"]} for t in tags_out if t["alarm"]],
+        "unchecked": unchecked,
         "activity": activity,
         "today": counts,
         "approvals": policy.approvals.channel,

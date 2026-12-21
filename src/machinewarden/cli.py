@@ -282,6 +282,9 @@ def cmd_check(args: argparse.Namespace) -> int:
     print(f"  tags a change can be proposed for: {', '.join(writable) or 'none'} (never written)")
     print(f"  read limit: {policy.limits.reads_per_minute}/minute; history every {policy.history.poll_seconds:g} s, "
           f"kept {policy.history.retention_days} days")
+    if policy.approvals.channel != "none":
+        print(f"  note: approvals.channel is '{policy.approvals.channel}', but this version can't send approval "
+              "requests. Proposals are only recorded.")
     print(f"  records kept in: {policy.storage.path}")
     return 0
 

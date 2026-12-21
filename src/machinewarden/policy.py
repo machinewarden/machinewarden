@@ -58,7 +58,7 @@ class PolicyEngine:
         self.policy = policy
         self.clock = clock
         self.reads = RateLimiter(policy.limits.reads_per_minute, clock)
-        self._last_write: dict[str, float] = {}
+        self._last_proposal: dict[str, float] = {}
 
     # -- reads -----------------------------------------------------------
     def check_read(self, tag_ids: list[str], client: str = "agent") -> Decision:
@@ -80,6 +80,20 @@ class PolicyEngine:
         return Decision.allow(tags=list(tag_ids))
 
     # -- writes ----------------------------------------------------------
+    def check_proposal(self, tag_id: str, client: str = "agent") -> Decision:
+        """Checks that need nothing from the machine. Run before reading the current value, because
+        that read reaches the PLC and so counts towards the read limit."""
+        tag = self.policy.tag(tag_id)
+        if tag is None:
+            return Decision.deny(f"not in policy: {tag_id}")
+        if tag.access != "write":
+            return Decision.deny(f"{tag_id} is read-only")
+        if not self.reads.hit(client):
+            return Decision.deny(
+                f"rate limit reached ({self.policy.limits.reads_per_minute}/minute); try again shortly"
+            )
+        return Decision.allow(tags=[tag_id])
+
     def check_write(self, tag_id: str, value: float, current: float | None) -> Decision:
         """Validate a proposed write. Never returns 'allow': the best case is
         'pending', because every write needs a human approval."""
@@ -93,22 +107,27 @@ class PolicyEngine:
         if not (b.min <= value <= b.max):
             unit = f" {tag.unit}" if tag.unit else ""
             return Decision.deny(f"{value:g} is outside the allowed range {b.min:g} to {b.max:g}{unit}")
+        if b.max_step is not None and current is None:
+            return Decision.deny(
+                f"the current value of {tag_id} can't be read, so the change can't be checked against max_step"
+            )
         if b.max_step is not None and current is not None and abs(value - current) > b.max_step:
             return Decision.deny(
                 f"a change of {abs(value - current):g} is more than the max_step of {b.max_step:g} "
                 f"allowed in one go (current value {current:g})"
             )
-        last = self._last_write.get(tag_id)
+        last = self._last_proposal.get(tag_id)
         cooldown = self.policy.limits.write_cooldown_seconds
         if last is not None and self.clock() - last < cooldown:
             wait = int(cooldown - (self.clock() - last))
-            return Decision.deny(f"{tag_id} was changed recently; cooldown has {wait}s left")
-        if self.policy.approvals.channel == "none":
-            return Decision.pending(
-                "valid and within limits. Machinewarden never writes to machines: this has been recorded "
-                "for a person to make at the machine's HMI. Approval workflows are coming in a later version."
-            )
-        return Decision.pending(f"waiting for human approval via {self.policy.approvals.channel}")
+            return Decision.deny(f"a change to {tag_id} was already proposed recently; cooldown has {wait}s left")
+        # approvals.channel is accepted in the policy but nothing sends messages yet, so never imply it did.
+        return Decision.pending(
+            "valid and within limits. Machinewarden never writes to machines: this has been recorded "
+            "for a person to make at the machine's HMI. Nobody has been notified. "
+            "Approval workflows are coming in a later version."
+        )
 
-    def record_write(self, tag_id: str) -> None:
-        self._last_write[tag_id] = self.clock()
+    def record_proposal(self, tag_id: str) -> None:
+        """Start the cooldown for a tag once a change to it has been recorded."""
+        self._last_proposal[tag_id] = self.clock()

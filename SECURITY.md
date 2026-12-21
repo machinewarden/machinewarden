@@ -19,7 +19,7 @@ it, and credit you in the release notes if you'd like.
 Examples of what we especially want to hear about:
 
 - any way for an AI client to write to a PLC, or to read a tag that isn't in the policy
-- any way to change or delete audit log entries
+- any way for an AI client to change or delete audit log entries
 - ways around rate limits, bounds checks or the cooldown on proposed changes
 - the console or HTTP server exposing data it shouldn't
 
@@ -29,6 +29,7 @@ These are documented and planned, not secret. Please still tell us if you find a
 things worse than described:
 
 - OPC UA connections don't yet use encryption or login.
+- The audit log is append-only through Machinewarden, but someone with write access to the file can alter it.
 - The HTTP connection and the console have no login. Only use them on a trusted network.
 
 ## Supported versions

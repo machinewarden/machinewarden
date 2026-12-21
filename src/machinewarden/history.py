@@ -18,8 +18,35 @@ CREATE INDEX IF NOT EXISTS samples_tag_ts ON samples (tag, ts);
 """
 
 
+def thin(rows: list[tuple], max_points: int) -> list[tuple]:
+    """Reduce (ts, value, ...) rows to at most max_points without losing short events.
+
+    Keeps the first and last rows, and the lowest and highest value of each stretch in between, so
+    a brief stop or spike is still visible.
+    """
+    if len(rows) <= max_points:
+        return rows
+    if max_points < 4:
+        return rows[-max(max_points, 1):]
+    inner, buckets = rows[1:-1], (max_points - 2) // 2
+    keep = [rows[0]]
+    for b in range(buckets):
+        part = inner[b * len(inner) // buckets:(b + 1) * len(inner) // buckets]
+        idx = [i for i, r in enumerate(part) if r[1] is not None]
+        if not idx:
+            keep.extend(part[:1])
+            continue
+        lo, hi = min(idx, key=lambda i: part[i][1]), max(idx, key=lambda i: part[i][1])
+        keep.extend(part[i] for i in sorted({lo, hi}))
+    return [*keep, rows[-1]]
+
+
 def _iso(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def points(rows: list[tuple]) -> list[dict]:
+    return [{"ts": ts, "value": v} if ok else {"ts": ts, "value": None, "error": "read failed"} for ts, v, ok in rows]
 
 
 class HistoryBuffer:
@@ -42,19 +69,23 @@ class HistoryBuffer:
             self._db.commit()
 
     def query(self, tags: list[str], start: datetime, end: datetime, max_points: int = 2000) -> dict[str, list[dict]]:
-        out: dict[str, list[dict]] = {}
+        return {tag: points(thin(self.rows(tag, start, end), max_points)) for tag in tags}
+
+    def rows(self, tag: str, start: datetime, end: datetime) -> list[tuple]:
+        """Every (ts, value, ok) sample of one tag in the window, oldest first."""
         with self._lock:
-            for tag in tags:
-                rows = self._db.execute(
-                    "SELECT ts, value, ok FROM samples WHERE tag = ? AND ts >= ? AND ts <= ? ORDER BY ts",
-                    (tag, _iso(start), _iso(end)),
-                ).fetchall()
-                if len(rows) > max_points:  # evenly thin, always keep the last point
-                    step = len(rows) / max_points
-                    rows = [rows[int(i * step)] for i in range(max_points - 1)] + [rows[-1]]
-                out[tag] = [{"ts": ts, "value": v} if ok else {"ts": ts, "value": None, "error": "read failed"}
-                            for ts, v, ok in rows]
-        return out
+            return self._db.execute(
+                "SELECT ts, value, ok FROM samples WHERE tag = ? AND ts >= ? AND ts <= ? ORDER BY ts",
+                (tag, _iso(start), _iso(end)),
+            ).fetchall()
+
+    def recorded_since(self, tags: list[str], since: datetime) -> bool:
+        """True if every one of these tags has a sample newer than `since`, from this or another process."""
+        with self._lock:
+            return bool(tags) and all(
+                self._db.execute("SELECT 1 FROM samples WHERE tag = ? AND ts > ? LIMIT 1", (t, _iso(since))).fetchone()
+                for t in tags
+            )
 
     def prune(self, now: datetime | None = None) -> int:
         cutoff = _iso((now or datetime.now(timezone.utc)) - self.retention)

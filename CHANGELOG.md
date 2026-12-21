@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.5 (21 December 2026)
+
+Fixes for what happens when a machine can't be read. Upgrading is recommended for everyone.
+
+- `get_active_alarms` lists alarms it couldn't check in `not_checked`, with a warning. Before, an
+  unreachable PLC looked the same as "no alarms". The console does the same.
+- OPC UA values with a bad or uncertain status are now reported as unreadable. With asyncua 3 they were
+  treated as real values, which could raise a false alarm or hide a real one.
+- One mistyped OPC UA node, or a tag holding text, no longer stops history for every tag.
+- `list_assets` notices when an OPC UA server has gone away.
+- A Modbus device that stops replying is given up on after two missed replies (about 6 seconds),
+  instead of 6 seconds for every tag. One slow machine no longer holds up the others.
+- Proposed changes: refused if the current value can't be read, because `max_step` can't be checked;
+  counted towards `reads_per_minute`; and `write_cooldown_seconds` now works, starting when a change
+  to that tag is recorded.
+- With `approvals.channel` set to `slack` or `teams`, proposals no longer claim to be waiting for
+  approval there. Nothing is sent yet, and `machinewarden check` says so.
+- `get_event_context` returns far less data, respects `max_tags_per_read`, and finds every recorded alarm
+  start and clear, however long the window. In `summary`, `points` is now called `samples`.
+- Thinned history keeps the low and high points, so short stops and spikes stay visible.
+- Running the demo and Claude Desktop together no longer polls the PLC twice.
+- The documentation is clearer about what the audit log does and doesn't protect against.
+
 ## 0.1.4 (21 December 2026)
 
 - Works straight after `pip install machinewarden`: `demo` and `connect-claude` use a built-in demo

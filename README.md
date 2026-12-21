@@ -35,7 +35,8 @@ On the simulated line, Claude's answer to *"why did it stop?"* looks like this:
   suggests a new setpoint, Machinewarden checks it against your limits and records it for a person
   to act on. Nothing is written.
 - **Everything is recorded.** Every request, whether it was allowed or blocked, and what came back,
-  goes into a log that can't be edited or deleted.
+  goes into an append-only log. Neither the AI nor Machinewarden can edit or delete entries, but anyone
+  with access to the file on that PC could, so protect the folder it's in.
 - **It stays on site.** Machinewarden runs on a PC or Raspberry Pi on your network. Your machine
   data only goes to the AI assistant you choose to connect.
 
@@ -233,7 +234,8 @@ machinewarden audit --outcome deny        # only what was blocked
 machinewarden audit --export audit.csv    # the full log, for a spreadsheet
 ```
 
-Each request is logged with its decision *before* anything runs, then again with the result.
+Each request is logged with its decision *before* anything runs, then again with the result. (For a
+proposed change, the current value is read first, because the decision depends on it.)
 
 ## What the AI can do
 
@@ -261,6 +263,8 @@ Version 0.1 is a working foundation. Before it runs on a real site, these are th
   Slack and Teams).
 - **Tested against the simulator**, not yet against a wide range of real PLCs. If you try it on
   real hardware, please tell us how it went.
+- **History is numbers only.** Text values can be read live but aren't recorded.
+- **The audit log isn't tamper-proof.** Someone with access to the file could change it.
 - **Docker:** a `docker-compose.yml` is included but hasn't been widely tested yet.
 
 ## Troubleshooting

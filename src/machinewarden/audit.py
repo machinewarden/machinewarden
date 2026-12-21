@@ -1,8 +1,9 @@
 """Append-only audit log in SQLite.
 
 Each tool call writes a 'request' row (with the policy decision) before
-anything runs, then a 'result' row afterwards. Rows can never be updated or
-deleted: SQLite triggers abort any attempt.
+anything runs, then a 'result' row afterwards. SQLite triggers abort any attempt
+to update or delete a row. That guards against mistakes and against anything going
+through Machinewarden, not against someone with write access to the file itself.
 """
 
 from __future__ import annotations

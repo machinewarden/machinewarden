@@ -10,6 +10,13 @@ from .base import Connector
 
 log = logging.getLogger(__name__)
 
+# Give up on a device after this many reads in a row with no reply, instead of waiting for every tag.
+MAX_SILENT_READS = 2
+
+
+class RegisterError(IOError):
+    """The device replied with an error for one register; the connection itself is fine."""
+
 
 def decode_register(raw: int, tag: Tag) -> float:
     value = raw - 0x10000 if tag.signed and raw >= 0x8000 else raw
@@ -28,7 +35,7 @@ class ModbusConnector(Connector):
         return self._client is not None and self._client.connected
 
     async def connect(self) -> None:
-        client = AsyncModbusTcpClient(self.source.host, port=self.source.port, timeout=self.timeout, retries=1)
+        client = AsyncModbusTcpClient(self.source.host, port=self.source.port, timeout=self.timeout, retries=0)
         ok = await client.connect()
         if not ok:
             client.close()
@@ -49,7 +56,8 @@ class ModbusConnector(Connector):
         else:
             rr = await client.read_discrete_inputs(addr, count=1, device_id=unit)
         if rr.isError():
-            raise IOError(f"Modbus error reading {tag.id}: {rr}")
+            # The device answered, but refused this address.
+            raise RegisterError(f"Modbus error reading {tag.id}: {rr}")
         if tag.register_type in ("coil", "discrete"):
             return bool(rr.bits[0])
         return decode_register(rr.registers[0], tag)
@@ -59,13 +67,26 @@ class ModbusConnector(Connector):
         try:
             if not self.connected:
                 await self.connect()
-            assert self._client is not None
+            silent = 0
             for tag in tags:
                 try:
+                    if not self.connected:  # a missed reply can drop the connection
+                        await self.close()
+                        await self.connect()
+                    assert self._client is not None
                     out[tag.id] = await self._read_one(self._client, tag)
-                except Exception as exc:
+                    silent = 0
+                except RegisterError as exc:
                     log.warning("%s", exc)
                     out[tag.id] = None
+                    silent = 0
+                except Exception as exc:
+                    log.warning("no reply from Modbus source %s for %s: %s", self.name, tag.id, exc)
+                    out[tag.id] = None
+                    silent += 1
+                    if silent >= MAX_SILENT_READS:
+                        await self.close()
+                        return {t.id: out.get(t.id) for t in tags}
         except Exception as exc:
             log.warning("Modbus read from %s failed: %s", self.name, exc)
             await self.close()
