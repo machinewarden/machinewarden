@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "machinewarden"
+version = "0.1.0"
+description = "Let AI agents read your machines safely: a policy-enforced, audited MCP gateway for OPC UA and Modbus."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=2.3,<3",
+    "asyncua>=1.1",
+    "pymodbus>=3.10,<4",
+    "pydantic>=2.6",
+    "pyyaml>=6",
+]
+keywords = ["mcp", "opc-ua", "modbus", "plc", "industrial", "ai-agents", "ot-security"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Hardware",
+    "Intended Audience :: Manufacturing",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+machinewarden = "machinewarden.cli:main"
+
+[project.urls]
+Homepage = "https://machinewarden.dev"
+Source = "https://github.com/machinewarden/machinewarden"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/machinewarden"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

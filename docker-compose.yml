@@ -1,0 +1,18 @@
+# Demo: simulated plant + gateway. MCP endpoint at http://localhost:8000/mcp
+services:
+  sim:
+    build: .
+    command: ["sim", "--period", "180"]
+    expose: ["4840", "5020"]
+
+  gateway:
+    build: .
+    depends_on: [sim]
+    ports: ["8000:8000"]
+    volumes:
+      - ./examples/policy.docker.yaml:/config/policy.yaml:ro
+      - warden-data:/data
+    restart: unless-stopped
+
+volumes:
+  warden-data:

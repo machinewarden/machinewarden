@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "machinewarden": {
+      "command": "machinewarden",
+      "args": ["serve", "--policy", "/ABSOLUTE/PATH/TO/machinewarden/examples/policy.yaml", "--client-name", "claude-desktop"]
+    }
+  }
+}
