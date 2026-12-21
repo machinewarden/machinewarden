@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/machinewarden/machinewarden/security/advisories/new
+    about: Please report vulnerabilities privately, not as a public issue.
+  - name: Become a design partner
+    url: https://machinewarden.dev/#partner
+    about: Want to shape Machinewarden for your sites? Get in touch.

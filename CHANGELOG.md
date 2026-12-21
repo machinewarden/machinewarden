@@ -1,0 +1,32 @@
+# Changelog
+
+## 0.1.2 (21 December 2026)
+
+Smoother first ten minutes.
+
+- `machinewarden connect-claude` adds Machinewarden to Claude Desktop for you, keeping your other
+  settings and saving a backup. `--remove` undoes it.
+- `machinewarden demo` starts the simulated line and the console together and opens your browser.
+- The simulated conveyor now jams about 45 seconds after starting, then every three minutes.
+- Claude recognises questions about lines, machines, alarms and downtime without being told to use
+  Machinewarden.
+- Policy mistakes are explained in plain English, with suggestions such as "Did you mean 'unit'?"
+- Starting something twice now says which port is in use instead of showing a Python error.
+- Commands use `policy.yaml` (or `examples/policy.yaml`) in the current folder if you don't pass `--policy`.
+- `machinewarden audit` shows activity in plain English. `--json` gives the raw rows.
+
+## 0.1.1 (21 December 2026)
+
+- New read-only web console: live values with trends, active alarms, and everything the AI did.
+  It never connects to a machine.
+- Tags can name coded values with `states`, for example `{ 0: Stopped, 1: Running }`.
+
+## 0.1.0 (21 December 2026)
+
+First release.
+
+- OPC UA and Modbus TCP connectors, read-only.
+- Seven MCP tools for AI assistants, including `get_event_context` for explaining stoppages.
+- Deny-by-default policy file with alarms, rate limits and bounds for proposed changes.
+- Append-only audit log and a seven-day history buffer.
+- Simulated production line for demos and tests.
