@@ -78,6 +78,9 @@ class Tag(_Strict):
     access: Literal["read", "write"] = "read"
     bounds: Bounds | None = None
     alarm: Alarm | None = None
+    states: dict[int, str] | None = Field(
+        default=None, description="Names for coded values, e.g. {0: Stopped, 1: Running} or fault codes."
+    )
 
     @model_validator(mode="after")
     def _check(self) -> "Tag":

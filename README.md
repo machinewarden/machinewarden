@@ -12,6 +12,11 @@ Machinewarden is a self-hosted gateway that lets AI agents (Claude, ChatGPT, Cop
 - **Everything is audited.** Every request, decision and result goes into an append-only log.
 - **Runs on site.** One process or container on your network. Nothing leaves the site unless you send it.
 
+![Machinewarden console: an AI agent reads line 1, has a setpoint change held for approval and an unsafe one blocked, then the line jams and the console turns red](docs/console-demo.gif)
+
+*The read-only console while an AI agent works with a simulated line: a valid change is held for a person,
+an unsafe one is blocked, and the motor-current warning appears seconds before the conveyor jams.*
+
 > Status: early alpha (v0.1). Use it on test rigs and simulators, or read-only on production
 > networks after review by your controls engineer. It is an advisory tool, not a safety system.
 
@@ -59,6 +64,19 @@ Restart Claude Desktop, then ask:
 - "Are there any active alarms?"
 - "Why did line 1 stop in the last 10 minutes?"
 - "Increase the conveyor speed to 30." (Watch it get validated and recorded, but not written.)
+
+### Watch what the agent does
+
+```bash
+machinewarden console --policy examples/policy.yaml
+# open http://127.0.0.1:8080
+```
+
+The console shows live values with 10-minute trends, active alarms, and every request the AI agent
+made, written in plain English. It follows high-performance HMI practice: grey when normal, colour
+only for alarms (red), blocked requests (amber) and changes waiting for a person (blue).
+It never connects to a machine; it only reads the gateway's history and audit records, so it is
+safe to leave open on a control-room screen. Run it alongside `serve` (or Claude Desktop).
 
 ### Or run it over HTTP
 
@@ -143,6 +161,8 @@ storage:
 ```
 
 Alarm options per tag: `high`, `low` (inclusive), `equals`, `not_equals`, and an optional `message`.
+Coded values can be named with `states`, e.g. `states: { 0: Stopped, 1: Running }`; the agent and
+the console both see the names.
 
 Unknown keys, missing bounds on writable tags, duplicate ids and tags that point at unknown
 sources are all rejected at start-up. Run `machinewarden check --policy policy.yaml` before deploying.
@@ -169,7 +189,7 @@ then a `result` row. SQLite triggers reject any update or delete.
 
 ## Roadmap
 
-- v0.2: Slack approvals for proposed writes, web console (status, audit viewer, approvals)
+- v0.2: Slack approvals for proposed writes, approvals in the console
 - v0.3: MQTT / Sparkplug B, Microsoft Teams approvals
 - Later: Siemens S7, EtherNet/IP, multi-site management, SSO
 

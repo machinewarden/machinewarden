@@ -72,7 +72,7 @@ class PolicyEngine:
         unknown = [t for t in tag_ids if self.policy.tag(t) is None]
         if unknown:
             # Do not reveal whether the tag exists on the PLC: it is simply not in policy.
-            return Decision.deny(f"not in policy: {', '.join(unknown)}")
+            return Decision.deny(f"not in the policy: {', '.join(unknown)}")
         if not self.reads.hit(client):
             return Decision.deny(
                 f"read rate limit reached ({self.policy.limits.reads_per_minute}/minute); try again shortly"
@@ -91,11 +91,12 @@ class PolicyEngine:
         b = tag.bounds
         assert b is not None  # enforced by config validation
         if not (b.min <= value <= b.max):
-            return Decision.deny(f"{value} is outside the allowed range {b.min}..{b.max} {tag.unit or ''}".strip())
+            unit = f" {tag.unit}" if tag.unit else ""
+            return Decision.deny(f"{value:g} is outside the allowed range {b.min:g} to {b.max:g}{unit}")
         if b.max_step is not None and current is not None and abs(value - current) > b.max_step:
             return Decision.deny(
-                f"change of {abs(value - current):g} exceeds max_step {b.max_step:g} "
-                f"(current value {current:g})"
+                f"a change of {abs(value - current):g} is more than the max_step of {b.max_step:g} "
+                f"allowed in one go (current value {current:g})"
             )
         last = self._last_write.get(tag_id)
         cooldown = self.policy.limits.write_cooldown_seconds

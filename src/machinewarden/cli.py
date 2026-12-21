@@ -53,6 +53,18 @@ def cmd_sim(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_console(args: argparse.Namespace) -> int:
+    from .console import serve_console
+
+    policy = load_policy(args.policy)
+    print(f"Machinewarden console on http://{args.host}:{args.port}  (read-only; Ctrl+C to stop)", file=sys.stderr)
+    try:
+        asyncio.run(serve_console(policy, args.host, args.port))
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     try:
         policy = load_policy(args.policy)
@@ -105,6 +117,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--modbus-port", type=int, default=5020)
     s.add_argument("--period", type=float, default=180.0, help="seconds between scripted stoppages")
     s.set_defaults(func=cmd_sim)
+
+    s = sub.add_parser("console", help="open the read-only web console (live values, alarms, agent activity)")
+    s.add_argument("--policy", required=True)
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8080)
+    s.set_defaults(func=cmd_console)
 
     s = sub.add_parser("check", help="validate a policy file")
     s.add_argument("--policy", required=True)

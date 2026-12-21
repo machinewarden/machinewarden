@@ -49,6 +49,8 @@ class AuditLog:
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(self.path, check_same_thread=False)
+        if self.path != ":memory:":
+            self._db.execute("PRAGMA journal_mode=WAL")  # lets the console read while we write
         self._db.executescript(_SCHEMA)
         self._lock = threading.Lock()
 

@@ -17,7 +17,7 @@ tags:
     node: ns=2;s=Conveyor.Speed
     asset: line1
     unit: m/min
-    description: Actual conveyor belt speed
+    description: Conveyor speed
 
   - id: line1.conveyor.setpoint
     source: line1_plc
@@ -33,29 +33,31 @@ tags:
     node: ns=2;s=Motor.Temp
     asset: line1
     unit: degC
-    description: Drive motor winding temperature
+    description: Motor temperature
     alarm: { high: 80, message: "Drive motor temperature high" }
 
   - id: line1.running
     source: line1_plc
     node: ns=2;s=Line.Running
     asset: line1
-    description: True while the line is running
+    description: Line state
     alarm: { equals: false, message: "Line 1 stopped" }
+    states: { 0: Stopped, 1: Running }
 
   - id: line1.fault_code
     source: line1_plc
     node: ns=2;s=Line.FaultCode
     asset: line1
-    description: "Active fault code (0 none, 3 conveyor jam, 7 motor over-temperature)"
+    description: Fault
     alarm: { not_equals: 0, message: "Line 1 fault active" }
+    states: { 0: No fault, 3: Conveyor jam, 7: Motor over-temperature }
 
   - id: line1.parts_count
     source: line1_plc
     node: ns=2;s=Line.PartsCount
     asset: line1
     unit: parts
-    description: Parts produced since start-up
+    description: Parts produced
 
   - id: line1.motor.current
     source: line1_modbus
@@ -64,7 +66,7 @@ tags:
     scale: 0.1
     asset: line1
     unit: A
-    description: Drive motor current (read over Modbus)
+    description: Motor current (over Modbus)
     alarm: { high: 10, message: "Drive motor current high - possible jam" }
 
 limits:

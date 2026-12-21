@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Machinewarden console</title>
+<style>
+  /* High-performance HMI convention (ISA-101): calm greys, colour only for things that need attention. */
+  :root {
+    --ground: #d3d6d9;
+    --panel: #e4e6e8;
+    --rule: #b6bbc0;
+    --ink: #1d2227;
+    --muted: #59626a;
+    --trend: #737c84;
+    --alarm: #c21f2f;
+    --blocked: #c98f00;
+    --held: #2e5c8a;
+    --face: "DIN Alternate", "Bahnschrift", "D-DIN", "Fira Sans", "Inter", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--face); }
+  body { min-height: 100vh; display: flex; flex-direction: column; font-size: 15px; line-height: 1.4; }
+
+  header {
+    display: flex; align-items: baseline; gap: 28px; flex-wrap: wrap;
+    padding: 14px 24px 12px; border-bottom: 1px solid var(--rule); background: var(--panel);
+  }
+  .brand { font-size: 20px; font-weight: 700; letter-spacing: 0.01em; }
+  .site { color: var(--muted); }
+  .status { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .lamp { width: 10px; height: 10px; border-radius: 50%; background: var(--trend); align-self: center; }
+  .status.live .lamp { background: #3f7d4e; }
+  .status.stale { color: var(--blocked); }
+  .status.stale .lamp { background: var(--blocked); }
+  .today { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .today b { color: var(--ink); font-weight: 600; }
+
+  .alarmband {
+    padding: 10px 24px; border-bottom: 1px solid var(--rule); color: var(--muted);
+    display: flex; gap: 24px; flex-wrap: wrap; min-height: 44px; align-items: center;
+  }
+  .alarmband.on { background: var(--alarm); color: #fff; font-weight: 600; font-size: 17px; }
+  .alarmband span + span::before { content: ""; display: inline-block; width: 1px; height: 14px; background: currentColor; opacity: .5; margin-right: 24px; vertical-align: -2px; }
+
+  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  section { padding: 18px 24px 24px; min-width: 0; }
+  section + section { border-left: 1px solid var(--rule); background: var(--panel); }
+  h2 { font-size: 17px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
+
+  .tags { border-top: 1px solid var(--rule); }
+  .tag {
+    display: grid; grid-template-columns: minmax(0, 1fr) 150px 170px; align-items: center; gap: 16px;
+    padding: 10px 0 10px 12px; border-bottom: 1px solid var(--rule); border-left: 4px solid transparent;
+  }
+  .tag .name { min-width: 0; }
+  .tag .label { font-weight: 500; }
+  .tag .note { color: var(--muted); font-size: 13px; }
+  .tag .val { text-align: right; font-variant-numeric: tabular-nums; font-size: 24px; font-weight: 600; white-space: nowrap; }
+  .tag .val.coded { font-size: 18px; }
+  .tag .unit { font-size: 14px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+  .tag svg { width: 170px; height: 34px; display: block; }
+  .tag svg polyline { fill: none; stroke: var(--trend); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .tag svg line { stroke: var(--alarm); stroke-dasharray: 3 3; stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .6; }
+  .tag.alarm { border-left-color: var(--alarm); }
+  .tag.alarm .val, .tag.alarm .note { color: var(--alarm); }
+  .tag.alarm svg polyline { stroke: var(--alarm); stroke-width: 2; }
+
+  .feed { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+  .feed li {
+    display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px;
+    padding: 9px 10px 9px 12px; border-bottom: 1px solid var(--rule); border-left: 4px solid var(--rule);
+  }
+  .feed time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 14px; padding-top: 1px; }
+  .feed .who { color: var(--muted); font-size: 13px; }
+  .feed li.pending { border-left-color: var(--held); }
+  .feed li.pending .what { color: var(--held); font-weight: 600; }
+  .feed li.deny { border-left-color: var(--blocked); }
+  .feed li.deny .what { color: #7a5600; font-weight: 600; }
+  .feed li.fresh { animation: arrive 1.6s ease-out; }
+  @keyframes arrive { from { background: #fff; } to { background: transparent; } }
+  @media (prefers-reduced-motion: reduce) { .feed li.fresh { animation: none; } }
+
+  .empty { color: var(--muted); padding: 16px 0; border-top: 1px solid var(--rule); }
+  footer { padding: 10px 24px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--rule); }
+
+  @media (max-width: 860px) {
+    main { grid-template-columns: 1fr; }
+    section + section { border-left: 0; border-top: 1px solid var(--rule); }
+    .tag { grid-template-columns: minmax(0, 1fr) auto; }
+    .tag svg { grid-column: 1 / -1; width: 100%; }
+    .today { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Machinewarden</div>
+  <div class="site" id="site"></div>
+  <div class="status" id="status" role="status"><span class="lamp"></span><span id="statusText">Connecting</span></div>
+  <div class="today" id="today"></div>
+</header>
+<div class="alarmband" id="alarms" role="alert">No active alarms</div>
+<main>
+  <section aria-labelledby="h-values">
+    <h2 id="h-values">Live values</h2>
+    <p class="sub">The last 10 minutes, as the gateway recorded them. Only readings listed in the policy are shown.</p>
+    <div class="tags" id="tags"></div>
+  </section>
+  <section aria-labelledby="h-agent">
+    <h2 id="h-agent">What the AI agent did</h2>
+    <p class="sub">Every request is checked against the policy and logged before it runs.</p>
+    <ul class="feed" id="feed"></ul>
+  </section>
+</main>
+<footer>Read-only view. This page never connects to a machine; it reads the gateway's records.</footer>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hhmmss = iso => new Date(iso).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false});
+let seen = new Set(), first = true;
+
+function trend(t) {
+  const pts = t.trend.filter(v => v !== null);
+  if (pts.length < 2) return '<svg aria-hidden="true"></svg>';
+  let lo = Math.min(...pts), hi = Math.max(...pts);
+  if (t.limit !== null) { lo = Math.min(lo, t.limit); hi = Math.max(hi, t.limit); }
+  if (hi - lo < 1e-9) { hi += 1; lo -= 1; }
+  const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
+  const y = v => (34 - ((v - lo) / (hi - lo)) * 34).toFixed(1);
+  const step = 170 / (pts.length - 1);
+  const line = pts.map((v, i) => `${(i * step).toFixed(1)},${y(v)}`).join(" ");
+  const limit = t.limit !== null ? `<line x1="0" x2="170" y1="${y(t.limit)}" y2="${y(t.limit)}"/>` : "";
+  return `<svg viewBox="0 0 170 34" preserveAspectRatio="none" aria-hidden="true">${limit}<polyline points="${line}"/></svg>`;
+}
+
+function render(s) {
+  document.getElementById("site").textContent = s.assets.map(a => a.replace(/^line(\d+)$/i, "Line $1")).join(", ");
+  const st = document.getElementById("status");
+  st.className = "status " + (s.receiving ? "live" : "stale");
+  document.getElementById("statusText").textContent = s.receiving
+    ? `Receiving data, last sample ${Math.round(s.last_sample_age)} s ago`
+    : (s.last_sample_age === null ? "No readings yet. Start the gateway with machinewarden serve."
+       : `No new readings for ${Math.round(s.last_sample_age)} s. Is the gateway running?`);
+
+  const d = s.today, total = d.allow + d.deny + d.pending;
+  document.getElementById("today").innerHTML =
+    `Today: <b>${total}</b> agent requests, <b>${d.pending}</b> held for approval, <b>${d.deny}</b> blocked`;
+
+  const band = document.getElementById("alarms");
+  band.className = "alarmband" + (s.alarms.length ? " on" : "");
+  band.innerHTML = s.alarms.length ? s.alarms.map(a => `<span>${esc(a.message)}</span>`).join("") : "No active alarms";
+
+  document.getElementById("tags").innerHTML = s.tags.map(t => `
+    <div class="tag${t.alarm ? " alarm" : ""}">
+      <div class="name"><div class="label">${esc(t.label)}</div>
+        <div class="note">${t.alarm ? esc(t.alarm) : (t.access === "write" ? "A change can be proposed; never written automatically" : esc(t.id))}</div></div>
+      <div class="val${t.coded ? " coded" : ""}">${esc(t.display)}${t.unit && t.value !== null ? `<span class="unit">${esc(t.unit)}</span>` : ""}</div>
+      ${trend(t)}
+    </div>`).join("");
+
+  const feed = document.getElementById("feed");
+  if (!s.activity.length) {
+    feed.innerHTML = '<li class="empty-row" style="border-left-color:transparent;display:block;color:var(--muted)">Nothing yet. When an AI agent uses Machinewarden, every request appears here.</li>';
+  } else {
+    feed.innerHTML = s.activity.map(a => {
+      const key = a.ts + a.tool + a.text, fresh = !first && !seen.has(key);
+      seen.add(key);
+      return `<li class="${a.outcome}${fresh ? " fresh" : ""}"><time datetime="${a.ts}">${hhmmss(a.ts)}</time>
+        <div><div class="what">${esc(a.text)}</div><div class="who">${esc(a.client)}</div></div></li>`;
+    }).join("");
+  }
+  first = false;
+}
+
+async function tick() {
+  try {
+    const r = await fetch("api/state", {cache: "no-store"});
+    if (!r.ok) throw new Error(r.status);
+    render(await r.json());
+  } catch (e) {
+    const st = document.getElementById("status");
+    st.className = "status stale";
+    document.getElementById("statusText").textContent = "Console server not reachable. Is machinewarden console still running?";
+  }
+}
+tick(); setInterval(tick, 2000);
+</script>
+</body>
+</html>

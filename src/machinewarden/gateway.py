@@ -179,6 +179,8 @@ class Gateway:
                 item["bounds"] = t.bounds.model_dump(exclude_none=True)
             if t.alarm:
                 item["alarm"] = t.alarm.model_dump(exclude_none=True)
+            if t.states:
+                item["states"] = {str(k): v for k, v in t.states.items()}
             tags.append(item)
         self.audit.result(rid, self.client, "list_tags", "ok", "listed", {"count": len(tags)})
         return {"tags": tags}
@@ -201,6 +203,8 @@ class Gateway:
                 item["unit"] = tag.unit
             if v is None:
                 item["error"] = "could not read from source"
+            elif tag.states and isinstance(v, (int, float)) and int(v) in tag.states:
+                item["state"] = tag.states[int(v)]
             msg = alarm_state(tag, v)
             if msg:
                 item["alarm"] = msg
