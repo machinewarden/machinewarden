@@ -7,7 +7,7 @@ do. Anything not listed here does not exist as far as the agent is concerned.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -30,7 +30,7 @@ class ModbusSource(_Strict):
     unit_id: int = 1
 
 
-Source = OpcUaSource | ModbusSource
+Source = Annotated[OpcUaSource | ModbusSource, Field(discriminator="type")]
 
 
 class Bounds(_Strict):
@@ -43,9 +43,9 @@ class Bounds(_Strict):
     @model_validator(mode="after")
     def _check(self) -> "Bounds":
         if self.min >= self.max:
-            raise ValueError("bounds.min must be less than bounds.max")
+            raise ValueError("bounds: min must be less than max")
         if self.max_step is not None and self.max_step <= 0:
-            raise ValueError("bounds.max_step must be positive")
+            raise ValueError("bounds: max_step must be more than 0")
         return self
 
 
@@ -85,9 +85,9 @@ class Tag(_Strict):
     @model_validator(mode="after")
     def _check(self) -> "Tag":
         if self.access == "write" and self.bounds is None:
-            raise ValueError(f"tag {self.id}: writable tags must declare bounds")
+            raise ValueError("access: write needs bounds, for example bounds: { min: 5, max: 40, max_step: 5 }")
         if self.bounds and self.bounds.max_step is None and self.access == "write":
-            raise ValueError(f"tag {self.id}: writable tags must declare bounds.max_step")
+            raise ValueError("access: write needs bounds.max_step, the largest change allowed in one go")
         return self
 
 
@@ -127,15 +127,16 @@ class Policy(_Strict):
         seen: set[str] = set()
         for tag in self.tags:
             if tag.id in seen:
-                raise ValueError(f"duplicate tag id: {tag.id}")
+                raise ValueError(f"Tag {tag.id} is listed twice. Each tag id must be unique.")
             seen.add(tag.id)
             src = self.sources.get(tag.source)
             if src is None:
-                raise ValueError(f"tag {tag.id}: unknown source '{tag.source}'")
+                raise ValueError(f"Tag {tag.id}: source '{tag.source}' isn't listed under 'sources' "
+                                 f"(you have: {', '.join(self.sources) or 'none'}).")
             if src.type == "opcua" and not tag.node:
-                raise ValueError(f"tag {tag.id}: OPC UA tags need 'node'")
+                raise ValueError(f"Tag {tag.id}: OPC UA tags need a 'node', for example node: ns=2;s=Motor.Temp")
             if src.type == "modbus" and tag.address is None:
-                raise ValueError(f"tag {tag.id}: Modbus tags need 'register'")
+                raise ValueError(f"Tag {tag.id}: Modbus tags need a 'register' number, for example register: 3")
         return self
 
     def tag(self, tag_id: str) -> Tag | None:
@@ -146,10 +147,34 @@ class Policy(_Strict):
 
 
 def load_policy(path: str | Path) -> Policy:
-    data = yaml.safe_load(Path(path).read_text())
+    """Load and check a policy file. Problems raise PolicyError with a plain-English message."""
+    from pydantic import ValidationError
+
+    from .errors import PolicyError, explain
+
+    p = Path(path)
+    try:
+        text = p.read_text()
+    except FileNotFoundError:
+        raise PolicyError(f"Policy file not found: {path}") from None
+    except IsADirectoryError:
+        raise PolicyError(f"{path} is a folder, not a policy file.") from None
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        problem = getattr(exc, "problem", None) or "it isn't valid YAML"
+        raise PolicyError(
+            f"{p.name}: can't read the file{where}: {problem}.\n"
+            "Check the indentation (spaces, not tabs) and that every 'key: value' has a space after the colon."
+        ) from None
     if not isinstance(data, dict):
-        raise ValueError(f"{path}: policy file is empty or not a mapping")
-    policy = Policy.model_validate(data)
+        raise PolicyError(f"{p.name} is empty. It needs at least a 'sources' section and a 'tags' section.")
+    try:
+        policy = Policy.model_validate(data)
+    except ValidationError as exc:
+        raise PolicyError(explain(exc, data, Policy, p.name)) from None
     # Relative storage paths are resolved against the policy file's folder, so the
     # gateway behaves the same whichever directory it is started from.
     storage = Path(policy.storage.path).expanduser()

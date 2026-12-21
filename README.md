@@ -2,203 +2,276 @@
 
 **Let AI talk to your machines without letting it break them.**
 
-Machinewarden is a self-hosted gateway that lets AI agents (Claude, ChatGPT, Copilot and any other
-[MCP](https://modelcontextprotocol.io) client) read data from PLCs and sensors over **OPC UA** and
-**Modbus TCP**, under rules you control.
+Machinewarden lets AI assistants such as Claude and ChatGPT read live data from your PLCs and
+sensors, so you can ask questions about your production line in plain English. You decide exactly
+what the AI can see, it can never change anything on a machine, and every request it makes is recorded.
 
-- **Deny by default.** The agent can only see tags listed in your `policy.yaml`.
-- **Read-only.** v0.1 contains no code that writes to a PLC. An agent can *propose* a setpoint change;
-  it is checked against your limits and logged for a person to act on.
-- **Everything is audited.** Every request, decision and result goes into an append-only log.
-- **Runs on site.** One process or container on your network. Nothing leaves the site unless you send it.
+![The Machinewarden console while an AI assistant checks line 1: a speed change is held for a person to approve, an unsafe one is blocked, and the screen turns red when a motor-current warning comes just before the conveyor jams](docs/console-demo.gif)
 
-![Machinewarden console: an AI agent reads line 1, has a setpoint change held for approval and an unsafe one blocked, then the line jams and the console turns red](docs/console-demo.gif)
-
-*The read-only console while an AI agent works with a simulated line: a valid change is held for a person,
-an unsafe one is blocked, and the motor-current warning appears seconds before the conveyor jams.*
-
-> Status: early alpha (v0.1). Use it on test rigs and simulators, or read-only on production
-> networks after review by your controls engineer. It is an advisory tool, not a safety system.
+*The Machinewarden console during a session with a simulated production line.*
 
 ---
 
-## Quick start (5 minutes, no PLC needed)
+## What you can ask
 
-Requires Python 3.11+.
+Once Machinewarden is connected, you can ask an AI assistant things like:
+
+- "Is line 1 running? Are there any alarms?"
+- "Why did line 1 stop at 11:43?"
+- "How has the motor temperature changed over the last hour?"
+- "Can we run the conveyor at 28 m/min?"
+
+On the simulated line, Claude's answer to *"why did it stop?"* looks like this:
+
+> Line 1 stopped with a conveyor jam (fault 3) at 11:43:43. In the 25 seconds before each stop,
+> motor current climbed from about 6 A to 11 A, which suggests something is loading the belt.
+> I'd have someone inspect the conveyor, with the line isolated, before restarting it.
+
+## Why it's safe to connect
+
+- **It only sees what you list.** You write a short policy file naming the readings the AI may use.
+  Everything else on the network is invisible to it.
+- **It can't change anything.** There is no code in Machinewarden that writes to a PLC. If the AI
+  suggests a new setpoint, Machinewarden checks it against your limits and records it for a person
+  to act on. Nothing is written.
+- **Everything is recorded.** Every request, whether it was allowed or blocked, and what came back,
+  goes into a log that can't be edited or deleted.
+- **It stays on site.** Machinewarden runs on a PC or Raspberry Pi on your network. Your machine
+  data only goes to the AI assistant you choose to connect.
+
+> **Early version (0.1).** Use it with simulators and test rigs, or read-only on a production
+> network after your controls engineer has reviewed it. It's an advisory tool, not a safety system.
+> See [current limits](#current-limits).
+
+## Who it's for
+
+- **System integrators** who want to offer customers an AI assistant on the lines they build and
+  maintain, without taking on the risk of AI changing a machine.
+- **Manufacturers** who have PLCs but no data team, and want quick answers about downtime and alarms.
+- **Controls engineers** who want to try AI on plant data with guardrails they can read and check.
+
+---
+
+## Try it in 10 minutes (no PLC needed)
+
+Machinewarden comes with a simulated production line. Its conveyor jams about 45 seconds after you
+start it, then every three minutes, so there's always something to investigate.
+
+**You need:** Python 3.11 or newer and [Claude Desktop](https://claude.ai/download). Any other AI
+app that supports MCP will also work.
+
+### 1. Install
 
 ```bash
 git clone https://github.com/machinewarden/machinewarden.git
 cd machinewarden
+python3 -m venv .venv
+source .venv/bin/activate        # on Windows: .venv\Scripts\activate
 pip install -e .
-
-# Terminal 1: a simulated production line (OPC UA on 4840, Modbus on 5020).
-# Every 3 minutes it jams and stops, so there is something to investigate.
-machinewarden sim
-
-# Terminal 2: check the example policy
-machinewarden check --policy examples/policy.yaml
 ```
 
-### Connect Claude Desktop
+### 2. Connect Claude Desktop
 
-Add this to Claude Desktop's config (`Settings > Developer > Edit Config`), using absolute paths:
+```bash
+machinewarden connect-claude
+```
+
+This adds Machinewarden to Claude Desktop's settings for you. It keeps all your other settings and
+saves a backup of the old file first. Then **fully quit Claude Desktop** (Cmd+Q on a Mac, or
+right-click the tray icon and choose Quit on Windows) and open it again.
+
+<details>
+<summary>Prefer to edit the settings yourself?</summary>
+
+In Claude Desktop, go to **Settings → Developer → Edit Config** and add this inside `mcpServers`,
+using full paths for your computer:
 
 ```json
-{
-  "mcpServers": {
-    "machinewarden": {
-      "command": "machinewarden",
-      "args": ["serve", "--policy", "/absolute/path/to/machinewarden/examples/policy.yaml"]
-    }
-  }
+"machinewarden": {
+  "command": "/full/path/to/machinewarden/.venv/bin/python",
+  "args": ["-m", "machinewarden", "serve", "--policy", "/full/path/to/machinewarden/examples/policy.yaml"]
 }
 ```
 
-If you installed Machinewarden in a virtual environment, use the full path to the command
-instead, for example `/home/you/machinewarden/.venv/bin/machinewarden` (or `...\.venv\Scripts\machinewarden.exe`
-on Windows). Claude Desktop does not see your shell's `PATH`.
+On Windows the command is `C:\full\path\to\machinewarden\.venv\Scripts\python.exe`.
+</details>
 
-Restart Claude Desktop, then ask:
-
-- "What assets can you see, and is line 1 running?"
-- "Are there any active alarms?"
-- "Why did line 1 stop in the last 10 minutes?"
-- "Increase the conveyor speed to 30." (Watch it get validated and recorded, but not written.)
-
-### Watch what the agent does
+### 3. Start the demo
 
 ```bash
-machinewarden console --policy examples/policy.yaml
-# open http://127.0.0.1:8080
+machinewarden demo
 ```
 
-The console shows live values with 10-minute trends, active alarms, and every request the AI agent
-made, written in plain English. It follows high-performance HMI practice: grey when normal, colour
-only for alarms (red), blocked requests (amber) and changes waiting for a person (blue).
-It never connects to a machine; it only reads the gateway's history and audit records, so it is
-safe to leave open on a control-room screen. Run it alongside `serve` (or Claude Desktop).
+This starts the simulated line and opens the console in your browser, showing live values, alarms,
+and everything the AI does as it happens. Leave this window open.
 
-### Or run it over HTTP
+### 4. Ask Claude
 
-```bash
-machinewarden serve --policy examples/policy.yaml --transport http --host 0.0.0.0 --port 8000
-# MCP endpoint: http://<host>:8000/mcp
-```
+In a new Claude Desktop chat, ask:
 
-### Or with Docker
+1. *"Is line 1 running? Any alarms?"*
+2. *"Increase the conveyor speed to 28 m/min."* The change is checked against the limits and
+   recorded for a person to make. It is not written.
+3. *"Set it to 45."* This is blocked, because it's outside the safe range in the policy.
+4. When the console turns red, ask: *"Why did line 1 just stop?"*
 
-```bash
-docker compose up --build
-# simulated plant + gateway; MCP endpoint at http://localhost:8000/mcp
-```
-
-For a real site, mount your own policy at `/config/policy.yaml` and a volume at `/data`.
-The HTTP endpoint has no authentication in v0.1: only expose it on a trusted network.
+Watch each request appear in the console as you go. Afterwards, `machinewarden audit` lists
+everything the AI did, in plain English.
 
 ---
 
-## Tools the agent gets
+## Connect your own machines
 
-| Tool | What it does |
-| --- | --- |
-| `list_assets` | Lines/machines the policy exposes, tag counts, connection status |
-| `list_tags` | Allowed tags with units, descriptions, alarm limits, write bounds |
-| `read_tags` | Current values (with alarm state) |
-| `read_history` | Values from the local history buffer (`-30m`, ISO timestamps) |
-| `get_active_alarms` | Tags currently in alarm, per your policy |
-| `get_event_context` | Everything needed to explain a moment: history for an asset plus alarm start/clear times |
-| `propose_write` | Validates a setpoint change against bounds, step size and cooldown, then records it. **Never writes.** |
+Everything Machinewarden can see is set in one policy file. Copy `examples/policy.yaml`, then edit it.
 
-## The policy file
+### 1. Say where your machines are
 
 ```yaml
 sources:
-  line1_plc:
+  line1_plc:                        # any name you like
     type: opcua
     endpoint: opc.tcp://192.168.1.20:4840
   packer:
     type: modbus
     host: 192.168.1.30
     port: 502
-    unit_id: 1
+```
 
+### 2. List the readings the AI may use
+
+```yaml
 tags:
-  - id: line1.motor.temp            # the name the agent sees
+  - id: line1.motor.temp            # the name the AI sees
     source: line1_plc
-    node: ns=2;s=Motor.Temp
+    node: ns=2;s=Motor.Temp         # where the value lives on the PLC
+    description: Motor temperature
     unit: degC
     asset: line1
-    alarm: { high: 80, message: "Drive motor temperature high" }
+    alarm: { high: 80, message: "Motor temperature high" }
 
-  - id: line1.conveyor.setpoint
+  - id: line1.state
     source: line1_plc
-    node: ns=2;s=Conveyor.SpeedSetpoint
-    unit: m/min
-    access: write                   # proposals allowed; bounds and max_step are required
-    bounds: { min: 5, max: 40, max_step: 5 }
+    node: ns=2;s=Line.Running
+    description: Line state
+    states: { 0: Stopped, 1: Running }   # show names instead of numbers
 
   - id: packer.current
     source: packer
-    register: 3                     # holding register (0-based)
-    register_type: holding          # holding | input | coil | discrete
-    scale: 0.1                      # raw 123 -> 12.3
-    signed: false
+    register: 3                     # Modbus holding register (counting from 0)
+    scale: 0.1                      # the PLC stores 123, you mean 12.3
+    description: Packer motor current
     unit: A
-
-limits:
-  reads_per_minute: 60
-  write_cooldown_seconds: 300
-
-history:
-  poll_seconds: 5
-  retention_days: 7
-
-approvals:
-  channel: none                     # slack / teams approvals: coming in v0.2
-
-storage:
-  path: ./data                      # audit.db and history.db; relative to this policy file
 ```
 
-Alarm options per tag: `high`, `low` (inclusive), `equals`, `not_equals`, and an optional `message`.
-Coded values can be named with `states`, e.g. `states: { 0: Stopped, 1: Running }`; the agent and
-the console both see the names.
+| Setting | What it does |
+| --- | --- |
+| `id` | The name the AI and the console use for this reading |
+| `description`, `unit` | Shown to the AI and in the console. Short names work best |
+| `asset` | Groups readings by line or machine |
+| `alarm` | When to flag the value: `high`, `low`, `equals` or `not_equals`, plus an optional `message` |
+| `states` | Names for coded values such as run states and fault codes |
+| `register_type` | For Modbus: `holding` (default), `input`, `coil` or `discrete` |
+| `access: write` | Lets the AI *propose* changes to this value. Requires `bounds: { min, max, max_step }`. Nothing is ever written |
 
-Unknown keys, missing bounds on writable tags, duplicate ids and tags that point at unknown
-sources are all rejected at start-up. Run `machinewarden check --policy policy.yaml` before deploying.
-
-## The audit log
+### 3. Check it
 
 ```bash
-machinewarden audit --policy policy.yaml                 # latest entries as JSON lines
-machinewarden audit --policy policy.yaml --outcome deny  # what was blocked
-machinewarden audit --policy policy.yaml --export audit.csv
+machinewarden check --policy my-site.yaml
 ```
 
-Each tool call writes a `request` row with the policy decision **before** anything runs,
-then a `result` row. SQLite triggers reject any update or delete.
+Typos, missing limits on proposable values, duplicate names and readings that point at an unknown
+source are all caught here, before anything connects, with a plain explanation such as
+*"Tag line1.motor.temp: unknown setting 'units'. Did you mean 'unit'?"*
 
-## Safety model
+Every command looks for `policy.yaml` in the current folder (or `examples/policy.yaml`) if you
+don't pass `--policy`.
 
-1. The agent only reaches the MCP server. The MCP server only calls the gateway.
-2. The gateway asks the policy engine before every action and logs the decision first.
-3. Connectors implement read operations only.
-4. Write proposals are validated against min/max, max step and cooldown, and recorded as
-   `pending`. A person makes the change at the HMI. Approval-gated writes come in v0.2 and will
-   still never expose start/stop, mode changes or program changes.
+### 4. Run it
+
+Run `machinewarden connect-claude --policy my-site.yaml` to point Claude Desktop at your policy
+instead of the example, or run Machinewarden on a site PC and connect to it over HTTP:
+
+```bash
+machinewarden serve --policy my-site.yaml --transport http --host 0.0.0.0 --port 8000
+# AI apps connect to http://<that-pc>:8000/mcp
+```
+
+The HTTP connection has no login yet, so only use it on a network you trust.
+
+---
+
+## See what the AI did
+
+**In the console:** `machinewarden console --policy my-site.yaml`, then open http://127.0.0.1:8080.
+Normal activity is grey. Alarms are red, blocked requests are amber, and changes waiting for a person
+are blue.
+
+**From the command line:**
+
+```bash
+machinewarden audit                       # recent requests, in plain English
+machinewarden audit --outcome deny        # only what was blocked
+machinewarden audit --export audit.csv    # the full log, for a spreadsheet
+```
+
+Each request is logged with its decision *before* anything runs, then again with the result.
+
+## What the AI can do
+
+| Tool | In plain words |
+| --- | --- |
+| `list_assets` | See which lines and machines are available |
+| `list_tags` | See which readings it may use, with units and alarm limits |
+| `read_tags` | Read current values |
+| `read_history` | Read recent values (the last 7 days by default) |
+| `get_active_alarms` | Check which readings are in alarm |
+| `get_event_context` | Gather everything around a moment, such as a stoppage, to explain it |
+| `propose_write` | Suggest a setpoint change. It's checked and recorded, **never written** |
+
+Machinewarden will never offer tools to start or stop machines, change modes or change PLC programs.
+
+## Current limits
+
+Version 0.1 is a working foundation. Before it runs on a real site, these are the gaps to know about:
+
+- **OPC UA security:** it connects without encryption or login. Many real OPC UA servers require
+  a username and password or certificates. This is coming next.
+- **Modbus:** it reads single 16-bit registers. 32-bit values across two registers are coming next.
+- **No login** on the HTTP connection or the console yet.
+- **Approvals:** proposed changes are recorded, but there's no approval workflow yet (planned:
+  Slack and Teams).
+- **Tested against the simulator**, not yet against a wide range of real PLCs. If you try it on
+  real hardware, please tell us how it went.
+- **Docker:** a `docker-compose.yml` is included but hasn't been widely tested yet.
+
+## Troubleshooting
+
+- **Machinewarden doesn't appear in Claude Desktop.** Run `machinewarden connect-claude` again, then
+  fully quit and reopen the app (closing the window isn't enough).
+- **Claude doesn't use Machinewarden.** Check that it's switched on in the chat's tools menu, and
+  use a normal chat rather than a coding or file session. Mentioning "Machinewarden" in your first
+  question also helps.
+- **The console says "No readings yet".** Readings are recorded while Claude Desktop or
+  `machinewarden demo` is running.
+- **Values show "No reading".** Check that the simulator or your PLC is running and reachable, and
+  that the `node` or `register` in your policy is correct.
+- **"Port … is already in use".** Something is already running there, usually a demo, simulator or
+  console in another window. Stop it, or choose another port with `--port`.
 
 ## Roadmap
 
-- v0.2: Slack approvals for proposed writes, approvals in the console
-- v0.3: MQTT / Sparkplug B, Microsoft Teams approvals
-- Later: Siemens S7, EtherNet/IP, multi-site management, SSO
+- **Next:** OPC UA security, 32-bit Modbus values, login for HTTP and the console
+- **Then:** approvals in Slack and in the console, then Microsoft Teams
+- **Later:** MQTT / Sparkplug B, Siemens S7, EtherNet/IP, multi-site management
 
-## Development
+## Contributing and development
 
 ```bash
 pip install -e ".[dev]"
 pytest
 ```
+
+Questions, feedback, or want to try it on your own equipment? Email **hello@machinewarden.dev**.
 
 ## Licence
 

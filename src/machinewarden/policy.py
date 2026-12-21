@@ -105,8 +105,8 @@ class PolicyEngine:
             return Decision.deny(f"{tag_id} was changed recently; cooldown has {wait}s left")
         if self.policy.approvals.channel == "none":
             return Decision.pending(
-                "valid request, but no approval channel is configured, so it will not be written. "
-                "A person must make this change at the HMI or enable approvals."
+                "valid and within limits. Machinewarden never writes to machines: this has been recorded "
+                "for a person to make at the machine's HMI. Approval workflows are coming in a later version."
             )
         return Decision.pending(f"waiting for human approval via {self.policy.approvals.channel}")
 

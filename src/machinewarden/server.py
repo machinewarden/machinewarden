@@ -9,7 +9,10 @@ from . import __version__
 from .gateway import Gateway
 
 INSTRUCTIONS = """\
-You are connected to industrial equipment through Machinewarden, a safety gateway.
+Machinewarden connects you to the user's factory: production lines, machines, PLCs and sensors.
+Use these tools whenever the user asks about their line, plant, shop floor, a machine, production,
+alarms, faults, downtime, a stoppage, temperatures, speeds or other readings, even if they don't
+mention Machinewarden. Names like "line 1" refer to assets you can list with list_assets.
 - You can only see tags listed in the site's policy. Start with list_assets and list_tags.
 - Everything you do is recorded in an audit log that people review.
 - You cannot change anything on a machine. propose_write only validates and records a
@@ -26,18 +29,20 @@ def build_server(gateway: Gateway) -> MCPServer:
 
     @mcp.tool(annotations=READ_ONLY)
     async def list_assets() -> dict:
-        """List the assets (lines, machines) this gateway can see, with tag counts and connection status."""
+        """List the user's production lines and machines (for example "line 1"), with connection status.
+        Use first when the user asks about their factory, a line, a machine or the shop floor."""
         return await gateway.list_assets()
 
     @mcp.tool(annotations=READ_ONLY)
     async def list_tags(asset: str | None = None) -> dict:
-        """List the tags you are allowed to read, with units, descriptions, alarm limits and
-        whether a change could be proposed. Optionally filter by asset name."""
+        """List the readings available on the user's lines and machines (speeds, temperatures, currents,
+        run state, fault codes, counts), with units, alarm limits and names for coded values."""
         return await gateway.list_tags(asset)
 
     @mcp.tool(annotations=READ_ONLY)
     async def read_tags(tag_ids: list[str]) -> dict:
-        """Read the current values of one or more tags by id (from list_tags)."""
+        """Read live values from the factory: is a line running, current speeds, temperatures, faults.
+        Use tag ids from list_tags."""
         return await gateway.read_tags(tag_ids)
 
     @mcp.tool(annotations=READ_ONLY)
@@ -49,14 +54,14 @@ def build_server(gateway: Gateway) -> MCPServer:
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_active_alarms() -> dict:
-        """List tags that are currently in alarm according to the site's policy."""
+        """Check for active alarms and faults on the user's production lines and machines."""
         return await gateway.get_active_alarms()
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_event_context(at: str | None = None, minutes_before: float = 10, minutes_after: float = 5,
                                 asset: str | None = None) -> dict:
-        """Gather the data needed to explain what happened around a moment, e.g. "why did line 1 stop?":
-        history for every tag on the asset plus when each alarm started and cleared.
+        """Investigate downtime: why a line or machine stopped, jammed, tripped or alarmed. Returns history
+        for every reading on the asset plus when each alarm started and cleared.
         `at` accepts ISO 8601 or relative values like -15m; defaults to now."""
         return await gateway.get_event_context(at, minutes_before, minutes_after, asset)
 

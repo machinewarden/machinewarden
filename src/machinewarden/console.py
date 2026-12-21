@@ -32,7 +32,7 @@ def _fmt_value(tag: Tag, v: float | None) -> str:
         return "No reading"
     if tag.states and int(v) in tag.states and float(v).is_integer():
         return tag.states[int(v)]
-    if float(v).is_integer() and abs(v) >= 100:
+    if tag.unit and tag.unit.lower() in ("parts", "count", "pcs", "items") or (float(v).is_integer() and abs(v) >= 100):
         return f"{int(v):,}"
     return f"{v:.1f}"
 
@@ -69,7 +69,7 @@ def describe(policy: Policy, row: dict, result: dict | None) -> str:
         shown = f"{value:g}" if isinstance(value, (int, float)) else value
         what = f"Proposed {_tag_label(policy, args.get('tag_id', '?')).lower()} {shown}{unit}"
         if outcome == "pending":
-            return f"{what}. Held for a person to approve; nothing was written."
+            return f"{what}. Recorded for a person to make at the machine; nothing was written."
         return f"{what}. Blocked: {reason}."
     if outcome == "deny":
         return f"Blocked: {reason}."
@@ -89,6 +89,38 @@ def describe(policy: Policy, row: dict, result: dict | None) -> str:
     if tool == "list_tags":
         return "Listed the readings it is allowed to use."
     return f"{tool}: {reason}."
+
+
+def _activity(policy: Policy, audit: sqlite3.Connection, limit: int = 40,
+              tool: str | None = None, outcome: str | None = None) -> list[dict]:
+    audit.row_factory = sqlite3.Row
+    sql, params = "SELECT * FROM audit WHERE kind = 'request'", []
+    if tool:
+        sql += " AND tool = ?"
+        params.append(tool)
+    if outcome:
+        sql += " AND outcome = ?"
+        params.append(outcome)
+    reqs = [dict(r) for r in audit.execute(sql + " ORDER BY seq DESC LIMIT ?", [*params, limit])]
+    ids = [r["request_id"] for r in reqs]
+    results = {}
+    if ids:
+        q = f"SELECT * FROM audit WHERE kind = 'result' AND request_id IN ({','.join('?' * len(ids))})"
+        results = {r["request_id"]: dict(r) for r in audit.execute(q, ids)}
+    return [{"ts": r["ts"], "client": r["client"], "tool": r["tool"], "outcome": r["outcome"],
+             "text": describe(policy, r, results.get(r["request_id"]))} for r in reqs]
+
+
+def recent_activity(policy: Policy, limit: int = 50, tool: str | None = None,
+                    outcome: str | None = None) -> list[dict]:
+    """Newest first. Empty if the gateway hasn't recorded anything yet."""
+    audit = _ro(Path(policy.storage.path) / "audit.db")
+    if audit is None:
+        return []
+    try:
+        return _activity(policy, audit, limit, tool, outcome)
+    finally:
+        audit.close()
 
 
 def build_state(policy: Policy, now: datetime | None = None) -> dict[str, Any]:
@@ -137,18 +169,7 @@ def build_state(policy: Policy, now: datetime | None = None) -> dict[str, Any]:
     try:
         if audit:
             audit.row_factory = sqlite3.Row
-            reqs = [dict(r) for r in audit.execute(
-                "SELECT * FROM audit WHERE kind = 'request' ORDER BY seq DESC LIMIT 40")]
-            ids = [r["request_id"] for r in reqs]
-            results = {}
-            if ids:
-                q = f"SELECT * FROM audit WHERE kind = 'result' AND request_id IN ({','.join('?' * len(ids))})"
-                results = {r["request_id"]: dict(r) for r in audit.execute(q, ids)}
-            for r in reqs:
-                activity.append({
-                    "ts": r["ts"], "client": r["client"], "tool": r["tool"], "outcome": r["outcome"],
-                    "text": describe(policy, r, results.get(r["request_id"])),
-                })
+            activity = _activity(policy, audit, limit=40)
             day = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
             for outcome, n in audit.execute(
                     "SELECT outcome, COUNT(*) FROM audit WHERE kind = 'request' AND ts >= ? GROUP BY outcome", (day,)):

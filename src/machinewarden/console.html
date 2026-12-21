@@ -140,8 +140,8 @@ function render(s) {
   st.className = "status " + (s.receiving ? "live" : "stale");
   document.getElementById("statusText").textContent = s.receiving
     ? `Receiving data, last sample ${Math.round(s.last_sample_age)} s ago`
-    : (s.last_sample_age === null ? "No readings yet. Start the gateway with machinewarden serve."
-       : `No new readings for ${Math.round(s.last_sample_age)} s. Is the gateway running?`);
+    : (s.last_sample_age === null ? "No readings yet. Open Claude Desktop (it starts Machinewarden), or run machinewarden demo."
+       : `No new readings for ${Math.round(s.last_sample_age)} s. Readings appear while Claude Desktop or machinewarden demo is running.`);
 
   const d = s.today, total = d.allow + d.deny + d.pending;
   document.getElementById("today").innerHTML =

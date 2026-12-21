@@ -37,13 +37,13 @@ def test_typo_in_key_is_rejected():
 
 
 def test_unknown_source_rejected():
-    with pytest.raises(ValidationError, match="unknown source"):
+    with pytest.raises(ValidationError, match="isn.t listed under .sources."):
         Policy.model_validate({"sources": BASE_SOURCES, "tags": [{"id": "a", "source": "nope", "node": "x"}]})
 
 
 def test_duplicate_tag_rejected():
     tag = {"id": "a", "source": "plc", "node": "ns=2;s=A"}
-    with pytest.raises(ValidationError, match="duplicate"):
+    with pytest.raises(ValidationError, match="listed twice"):
         Policy.model_validate({"sources": BASE_SOURCES, "tags": [tag, tag]})
 
 

@@ -47,7 +47,7 @@ def test_activity_is_plain_english(tmp_path):
     s = build_state(policy)
     texts = [a["text"] for a in s["activity"]]
     assert texts[0].startswith("Investigated what happened around 20 seconds ago")
-    assert "Held for a person to approve; nothing was written" in texts[2]
+    assert "Recorded for a person to make at the machine; nothing was written" in texts[2]
     assert texts[1].endswith("Blocked: 45 is outside the allowed range 5 to 40 m/min.")
     assert texts[3].startswith("Read 2 live values")
     assert s["today"] == {"allow": 2, "deny": 1, "pending": 1}

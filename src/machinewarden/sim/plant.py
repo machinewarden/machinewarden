@@ -172,13 +172,18 @@ class MiniModbusServer:
 # --------------------------------------------------------------------------- runner
 async def run_plant(opcua_port: int = 4840, modbus_port: int = 5020, period: float = 180.0,
                     tick: float = 1.0, seed: int | None = None, ready: asyncio.Event | None = None,
-                    line: Line | None = None) -> None:
+                    line: Line | None = None, first_jam: float | None = None) -> None:
+    """first_jam: seconds until the first trip (the warning starts 30 s before it).
+    Later trips follow every `period` seconds."""
     line = line or Line(period=period, seed=seed)
+    if first_jam is not None:
+        line.t = max(0.0, line.period - 45 - first_jam)
     server, nodes = await _opcua_server(line, opcua_port)
     modbus = MiniModbusServer(line)
     async with server:
         await modbus.start(modbus_port)
-        log.info("simulated plant: OPC UA on %s, Modbus TCP on %s, fault every %ss", opcua_port, modbus_port, period)
+        log.info("simulated plant: OPC UA on %s, Modbus TCP on %s, conveyor jams every %ss", opcua_port, modbus_port,
+                 line.period)
         if ready:
             ready.set()
         last_phase = None
